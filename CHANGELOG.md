@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.6.69]
 
 ### Fixed
 - **No more short audio dropouts every few seconds on iPhone and iPad.** The camera stamps audio
