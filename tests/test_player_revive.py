@@ -307,6 +307,7 @@ out.onPage = cuboaiParkFloating(c);                       // the card is on the 
 c.isConnected = false;
 out.parked = cuboaiParkFloating(c); leave(c, body);
 out.holderCss = body.kids[0].style.cssText;
+out.lid = body.kids[0].kids.filter(k => k !== c.player).map(k => k.style.cssText);
 out.inHolder = c.player.parentNode === body.kids[0];
 out.whileAway = c.order();
 c.kids = [c.kids[2], c.kids[0], c.kids[1]];               // the card shuffles its other children meanwhile
@@ -333,6 +334,13 @@ console.log(JSON.stringify(out));
     assert got["onPage"] is None, "a card that is on the page was parked"
     assert got["parked"] == "parked" and got["inHolder"], "the floating video's player was left in the detached card"
     css = got["holderCss"]
+    assert "left: 0;" in css and "top: 0;" in css and "bottom" not in css, (
+        "the parked player is not behind the header bar: off the screen the window is black, in a corner it shows"
+    )
+    assert len(got["lid"]) == 1 and "background" in got["lid"][0] and "z-index: 2147483647" in got["lid"][0], (
+        "no lid over the parked player"
+    )
+    assert "display" not in got["lid"][0] and "opacity" not in got["lid"][0]
     assert "display" not in css and "opacity" not in css, "the holder hides the video in a way that blanks the window"
     assert "width: 160px" in css and "height: 90px" in css and "z-index: -1" in css, (
         "not a full-size box behind the page"
@@ -459,6 +467,52 @@ def test_the_card_hosts_the_floating_card_before_it_builds_a_player():
     assert "!this.dvrBar.isConnected" not in src
 
 
+def test_a_page_that_was_frozen_is_not_restarted_for_the_time_it_slept(tmp_path):
+    """Measured 2026-11-21 on an iPhone after a 5 minute lock: the card dialled the ended stream
+    again, and 0.5 s later its own watchdog -- counting the frozen minutes as "no moving picture
+    for 10 s" -- tore that dial down and started over. A gap between ticks means the page was
+    frozen: the watchdog counts from the wake, and a player found dead right after it is
+    dialled at once instead of after the usual 3 s.
+
+    Kill: count frozen time as stuck; keep the usual wait after a freeze; dial at once with no
+    freeze; or dial while Home Assistant is still disconnected."""
+    got = _node(
+        """
+const out = {};
+// A connection that looks alive across a 5 minute freeze: the watchdog must give it 10 s.
+let c = makeCard(); c.player.ws = {};
+tick(c, 0, 2000);
+out.rightAfterWake = tick(c, 302000, 311500).length;      // 9.5 s after the wake: nothing yet
+out.tenSecondsOn = tick(c, 312000, 312500).map(d => String(d[1]).split(':')[0]);
+
+// Found dead just after the wake: dialled on the very next tick.
+c = makeCard(); c.player.ws = {};
+tick(c, 0, 2000);
+cuboaiRevivePlayer(c, 302000);                             // the wake tick: still "connected"
+c.player.ws = null; c.player.pc = null;                    // the stream ends 100 ms later
+out.afterWake = tick(c, 302500, 302500).length; out.dialsAfterWake = c.player.dials;
+
+// The same, but Home Assistant is not connected yet: wait for it, then dial at once.
+c = makeCard({ connected: false }); c.player.ws = {};
+tick(c, 0, 2000); cuboaiRevivePlayer(c, 302000); c.player.ws = null;
+out.offline = tick(c, 302500, 306000).length;
+c._hass.connection.connected = true;
+out.online = tick(c, 306500, 306500).length;
+
+// No freeze: a player that just died still gets its 3 s.
+c = makeCard(); c.player.ws = {}; tick(c, 0, 2000); c.player.ws = null; c.player.pc = null;
+out.noFreeze = tick(c, 2500, 4500).length;
+console.log(JSON.stringify(out));
+""",
+        tmp_path,
+    )
+    assert got["rightAfterWake"] == 0, "time spent frozen was counted as a stuck player"
+    assert got["tenSecondsOn"][:1] == ["stuck"], "the watchdog never restarted a player stuck after the wake"
+    assert got["afterWake"] == 1 and got["dialsAfterWake"] == 1, "a player dead after a freeze waited before dialling"
+    assert got["offline"] == 0 and got["online"] == 1, "dialled without Home Assistant, or not as soon as it was back"
+    assert got["noFreeze"] == 0, "a player that just died was dialled without its 3 s"
+
+
 def test_a_restart_is_not_repeated_before_the_new_stream_had_its_chance(tmp_path):
     """Kill: restarting every tick while the new stream is still starting."""
     got = _node(
@@ -504,3 +558,83 @@ console.log(JSON.stringify(out));
     assert got["again"] is False, "stopped twice"
     assert got["reset"] is False
     assert got["lone"] is False, "a card on another view lost its background stream"
+
+
+# =============================================================================
+# A video the phone paused is played again
+# =============================================================================
+
+_RESUME = r"""
+const setTap = (on) => Object.defineProperty(globalThis, 'navigator', { value: { userActivation: { isActive: on } }, configurable: true });
+const live = (o = {}) => { const c = makeCard(o); c.player.pc = {}; c.video.readyState = 4; c.video.plays = 0;
+  c.video.play = function () { this.plays += 1; if (o.refuse && !this.muted) return Promise.reject({ name: 'NotAllowedError' });
+    this.paused = false; return Promise.resolve(); };
+  return c; };
+const run = (c, from, to, each) => { const did = []; for (let t = from; t <= to; t += 500) { if (each) each(t);
+  const r = cuboaiResumePaused(c, t); if (r) did.push([t, r]); } return did; };
+"""
+
+
+def test_a_video_the_phone_paused_is_played_again(tmp_path):
+    """Measured 2026-11-24 on an iPhone: locked with the video in the page, the
+    phone paused it; after the unlock the stream was connected and the video
+    stayed paused until the app was restarted.
+
+    Kill: no resume at all, a resume before the pause had settled, a resume of
+    the user's own pause, a resume while the page is hidden or of a floating
+    video paused alone (its window has its own pause button), a resume with no stream (the
+    revive's job), and a user's pause that stays "the user's" after the phone
+    took the page away."""
+    got = _node(
+        _RESUME
+        + """
+const out = {};
+setTap(false);
+let c = live(); run(c, 0, 2000); c.video.paused = true;
+out.phone = run(c, 2500, 6000); out.phonePlays = c.video.plays;
+setTap(true);
+c = live(); run(c, 0, 2000); c.video.paused = true; out.user = run(c, 2500, 30000).length;
+doc.hidden = true; run(c, 30500, 31000); doc.hidden = false; out.userThenHidden = run(c, 31500, 36000);
+setTap(false);
+c = live(); run(c, 0, 2000); c.video.paused = true; doc.hidden = true; out.hidden = run(c, 2500, 20000).length; doc.hidden = false;
+c = live(); c.video.webkitPresentationMode = 'picture-in-picture'; run(c, 0, 2000); c.video.paused = true; out.floating = run(c, 2500, 20000).length;
+c = live(); c.player.pc = null; run(c, 0, 2000); c.video.paused = true; out.noStream = run(c, 2500, 20000).length;
+setTap(true);
+c = live(); run(c, 0, 2000); c.video.paused = true; run(c, 2500, 5000); c._wokeAt = 5500; out.frozen = run(c, 5500, 8000);
+console.log(JSON.stringify(out));
+""",
+        tmp_path,
+    )
+    assert got["phone"] == [[3500, "resume"]], "one resume, a second after the pause was first seen"
+    assert got["phonePlays"] == 1
+    assert got["user"] == 0, "the user's pause was undone"
+    assert got["userThenHidden"][:1] == [[31500, "resume"]], "a pause the phone hid stayed the user's"
+    assert got["hidden"] == 0 and got["floating"] == 0 and got["noStream"] == 0
+    assert got["frozen"][:1] == [[5500, "resume"]], "a page that was frozen kept the user's pause"
+
+
+def test_a_refused_resume_is_not_repeated_for_ever_and_falls_back_to_muted(tmp_path):
+    """Kill: play() hammered every tick, tried without end, and a phone that
+    wants a tap for sound leaving the picture frozen (it must come back
+    muted)."""
+    got = _node(
+        _RESUME
+        + """
+(async () => {
+  setTap(false);
+  const out = {};
+  const c = live({ refuse: true }); c.video.muted = false; run(c, 0, 2000); c.video.paused = true;
+  const first = run(c, 2500, 4000); await new Promise((r) => setTimeout(r, 5));
+  out.first = first; out.muted = c.video.muted; out.playing = !c.video.paused; out.isMuted = c.isMuted;
+  const d = live(); d.video.play = function () { this.plays += 1; return Promise.reject({ name: 'AbortError' }); };
+  run(d, 0, 2000); d.video.paused = true;
+  out.tries = run(d, 2500, 60000).map((x) => x[0]);
+  await new Promise((r) => setTimeout(r, 5));
+  console.log(JSON.stringify(out));
+})();
+""",
+        tmp_path,
+    )
+    assert got["first"] == [[3500, "resume"]]
+    assert got["muted"] is True and got["playing"] is True and got["isMuted"] is True
+    assert got["tries"] == [3500, 6500, 9500, 12500, 15500], "every 3 s, five times, then it gives up"

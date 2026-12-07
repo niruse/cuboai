@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.70]
+
+### Fixed
+- **After unlocking the phone the video plays again by itself.** Locking an iPhone with the camera
+  on the screen paused the video. After the unlock the stream was still connected, but the
+  picture stayed frozen, with dimmed buttons, until the app was restarted. The card now plays a
+  video that the phone paused, a second after the page is back. A pause you made yourself with a
+  tap is left alone, and so is a video in a floating window, which has its own pause button. If
+  the phone allows sound only after a tap, the picture comes back muted.
+
 ## [2.6.69]
 
 ### Fixed

@@ -1298,7 +1298,14 @@ function cuboaiGuardPipButton(card) {
 // page again or the window is closed. Only where the element itself says it is
 // floating (iPhone, Safari). Returns 'parked' / 'unparked' when it moved the
 // player, else null.
-const CUBOAI_PARK_CSS = 'position: fixed; left: 8px; bottom: 8px; width: 160px; height: 90px; overflow: hidden; z-index: -1; pointer-events: none;';
+// The holder must stay a real, opaque, full-size box INSIDE the screen, but
+// nobody should see it. Seen 2026-11-21 on an iPhone: in the bottom corner it
+// showed on every view with a see-through background; outside the left edge of
+// the screen the floating window went black. So it sits in the top left corner,
+// behind Home Assistant's own header bar (an iPhone's is taller than the box),
+// with a lid in the header's colour over it for where the bar is lower.
+const CUBOAI_PARK_CSS = 'position: fixed; left: 0; top: 0; width: 160px; height: 90px; overflow: hidden; z-index: -1; pointer-events: none;';
+const CUBOAI_PARK_LID_CSS = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483647; background: var(--app-header-background-color, var(--primary-background-color, #111));';
 
 function cuboaiParkFloating(card) {
   const p = card && card.content;
@@ -1326,6 +1333,11 @@ function cuboaiParkFloating(card) {
     card._parked = { holder, mark };
     doc.body.appendChild(holder);
     holder.appendChild(p);
+    try {
+      const lid = doc.createElement('div');
+      lid.style.cssText = CUBOAI_PARK_LID_CSS;
+      holder.appendChild(lid);
+    } catch (e) { /* the box may show, the window still plays */ }
     return 'parked';
   }
   if (!card.isConnected && floating) return null;        // still the only place it is shown
@@ -1350,7 +1362,29 @@ function cuboaiPlayerMode(p) {
   return mode || 'blank';
 }
 
+// A page that was frozen (a locked phone freezes it for minutes) wakes with
+// clocks that jumped. Measured 2026-11-21 on an iPhone after a 5 minute lock:
+// the stream had ended, the card dialled again, and half a second later its own
+// watchdog -- seeing "no moving picture for 10 s", all of it time spent frozen
+// -- tore that dial down and started over. The card's tick runs every 500 ms,
+// so a gap of CUBOAI_FROZEN_MS between two calls means the page was frozen:
+// the watchdog's clock starts again from the wake, and a player found dead in
+// the CUBOAI_WOKE_FOR_MS after it is dialled at once (as soon as Home Assistant
+// is connected) instead of after the usual wait.
+const CUBOAI_FROZEN_MS = 4000;
+const CUBOAI_WOKE_FOR_MS = 10000;
+
 function cuboaiRevivePlayer(card, t) {
+  if (card) {
+    const last = card._reviveTickAt;
+    card._reviveTickAt = t;
+    if (last != null && t - last >= CUBOAI_FROZEN_MS) {
+      card._wokeAt = t;
+      card._progressAt = null;                           // the watchdog counts from now
+      card._restartAt = null;
+      card._reviveAt = null;
+    }
+  }
   const p = card && card.content;
   const video = card && typeof card._cuboMedia === 'function' ? card._cuboMedia().video : null;
   const doc = video && video.ownerDocument;
@@ -1379,7 +1413,10 @@ function cuboaiRevivePlayer(card, t) {
   }
   const played = !!(video && video.__cuboBridge && video.__cuboBridge.played);
   if (played && !p.ws && !p.pc) {
-    if (card._deadSince == null) card._deadSince = t;
+    if (card._deadSince == null) {
+      const justWoke = card._wokeAt != null && t - card._wokeAt <= CUBOAI_WOKE_FOR_MS;
+      card._deadSince = justWoke ? t - CUBOAI_REVIVE_AFTER_MS : t;   // after a freeze: no waiting
+    }
   } else {
     card._deadSince = null;
   }
@@ -1400,6 +1437,65 @@ function cuboaiRevivePlayer(card, t) {
     return 'stuck:' + mode;
   }
   return null;
+}
+
+// A video the PHONE paused is played again when the page is back. Measured
+// 2026-11-24 on an iPhone: locking the phone with the video in the page (not
+// floating) paused it; after the unlock the stream was still connected (WebRTC
+// "connected", readyState 4) but the video stayed paused -- a frozen picture,
+// dimmed buttons -- until the app was restarted. Nothing in the card plays a
+// paused video, and the revive above leaves a paused video with a picture
+// alone ("the user's pause").
+// A pause counts as the user's only if it came with a tap (user activation)
+// and the page has not been hidden or frozen since. If the phone refuses
+// sound without a tap, the picture comes back muted. A video in a floating
+// window is left alone: the window has its own pause button, which no tap in
+// the page announces. Returns what it did, else null.
+const CUBOAI_RESUME_AFTER_MS = 1000;
+const CUBOAI_RESUME_EVERY_MS = 3000;
+const CUBOAI_RESUME_TRIES = 5;
+
+function cuboaiResumePaused(card, t) {
+  const p = card && card.content;
+  const video = card && typeof card._cuboMedia === 'function' ? card._cuboMedia().video : null;
+  if (!p || !video) return null;
+  const doc = video.ownerDocument;
+  const floating = cuboaiInPip(video);
+  const hidden = !!(doc && doc.hidden) && !floating;
+  const woke = card._wokeAt != null && t >= card._wokeAt && t - card._wokeAt <= CUBOAI_WOKE_FOR_MS;   // the page was frozen a moment ago
+  if (!video.paused) {
+    card._pausedAt = null;
+    card._pauseUser = false;
+    card._resumeTries = 0;
+    return null;
+  }
+  if (card._pausedAt == null) {
+    card._pausedAt = t;
+    card._resumeAt = null;
+    card._resumeTries = 0;
+    const act = typeof navigator !== 'undefined' && navigator.userActivation;
+    card._pauseUser = !!(act && act.isActive) && !hidden && !woke;
+  }
+  if (hidden || woke) card._pauseUser = false;                    // whoever paused it, the phone took the page away
+  if (hidden || floating || card._pauseUser || card._dvrRedial || card._dvrPlaying || !p.isConnected) return null;
+  if (!p.ws && !p.pc) return null;                                // no stream: the revive's job
+  if (!(video.readyState >= 2)) return null;
+  if (t - card._pausedAt < CUBOAI_RESUME_AFTER_MS) return null;
+  if (card._resumeTries >= CUBOAI_RESUME_TRIES) return null;
+  if (card._resumeAt != null && t - card._resumeAt < CUBOAI_RESUME_EVERY_MS) return null;
+  card._resumeAt = t;
+  card._resumeTries += 1;
+  try {
+    Promise.resolve(video.play()).catch((err) => {
+      const name = (err && err.name) || String(err).slice(0, 60);
+      if (name !== 'NotAllowedError' || video.muted) return;
+      video.muted = true;                                         // sound needs a tap: at least the picture
+      card.isMuted = true;
+      card._soundNeedsGesture = true;
+      Promise.resolve(video.play()).catch(() => {});
+    });
+  } catch (e) { return 'resume-threw'; }
+  return 'resume';
 }
 
 // Home Assistant sometimes replaces a dashboard's cards with new ones (seen on
@@ -2962,7 +3058,7 @@ class CuboAICameraCard extends HTMLElement {
         // Painted faintly on the ruler so a phone screenshot settles "which
         // card build is this client actually running" — hours of cache-forensics
         // this session were exactly that question. Keep in sync with manifest.
-        const CARD_VERSION = 'v2.6.69';
+        const CARD_VERSION = 'v2.6.70';
 
         const bar = document.createElement('div');
         bar.className = 'cuboai-dvr';
@@ -4864,6 +4960,7 @@ class CuboAICameraCard extends HTMLElement {
             cuboaiParkFloating(this);
             cuboaiStopReplaced(this, Date.now());
             cuboaiRevivePlayer(this, Date.now());
+            cuboaiResumePaused(this, Date.now());
             // Penetrate Shadow DOM if it exists
             const root = this.content.shadowRoot || this.content;
             const player = root.querySelector('.player') || root.querySelector('.card') || root;
