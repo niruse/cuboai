@@ -11,6 +11,12 @@ All notable changes to this project will be documented in this file.
   video that the phone paused, a second after the page is back. A pause you made yourself with a
   tap is left alone, and so is a video in a floating window, which has its own pause button. If
   the phone allows sound only after a tap, the picture comes back muted.
+- **After unlocking the phone the picture comes back sooner.** The card now reconnects at once
+  after an unlock, and no longer cancels its own reconnect half a second later (it counted the
+  locked minutes as "no picture for 10 seconds").
+- **While the video floats over another view, nothing of the card shows on that view.** The small
+  box that keeps the floating video alive was visible in the bottom corner of every view. It now
+  sits behind Home Assistant's header bar.
 
 ## [2.6.69]
 
