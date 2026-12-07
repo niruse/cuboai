@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **No more short audio dropouts every few seconds on iPhone and iPad.** The camera stamps audio
+  with whole seconds only, and the stream restarted its count of audio frames at every second.
+  An audio frame lasts 64 ms and a second holds 15 or 16 of them, so the step into the next
+  second was 104 ms or 40 ms. Chrome plays over that; Apple's HLS player and WebKit trust the
+  timestamps and muted the sound for a moment each time. Every audio frame is now stamped exactly
+  one frame after the last, and the camera's second is used only as a check: when lost frames or
+  a camera clock change move the sound more than 250 ms away from it, it is put back in one step.
+  Reported by @rowancoe (#141).
+
 ## [2.6.68]
 
 ### Security

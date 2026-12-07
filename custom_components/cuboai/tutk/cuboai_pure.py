@@ -458,7 +458,7 @@ def _parse_audio_frameinfo(fi: bytes) -> dict:
     """Decode an audio FRAMEINFO trailer. ts_sec is the SAME unix-epoch second-clock as
     video → A/V sync on a shared PTS base. The sub-second field [16:20] is garbage for audio, so
     ts_valid marks only the SECOND as trustworthy; the consumer adds the intra-second AAC cadence
-    (1024 samples / sample_rate) and re-anchors each second → drift-free, NOT a free-running counter."""
+    (1024 samples / sample_rate) and checks it against each new second → even steps, and no lasting drift."""
     cid = struct.unpack_from('<H', fi, 0)[0]
     return {
         'codec_id': cid,

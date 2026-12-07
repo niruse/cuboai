@@ -128,47 +128,67 @@ class PTSClock:
 
 class AudioTimeline:
     """Turn a per-AU audio FRAMEINFO into an ABSOLUTE monotonic ms timestamp on the camera's
-    unix-epoch clock — to feed a PTSClock that SHARES video's base (A/V sync), NOT a separate
-    free-running cadence.
+    unix-epoch clock — to feed a PTSClock that SHARES video's base (A/V sync).
 
-    Why not just count frames? The camera's audio ts is second-resolution (`ts_sec`, the SAME epoch
-    as video) with a garbage sub-second field. AAC-LC is cadence-regular (1024 samples / sample_rate
-    ≈ 64 ms @16 kHz), so we add intra-second `frame_index × frame_ms` AND re-anchor to `ts_sec` on
-    every new second. The re-anchor is the point: a lost audio AU becomes a bounded ≤1 s gap that
-    self-corrects at the next second, never the CUMULATIVE drift a free-running `anchor + k·64ms`
-    counter would accrue against video. (Within a second a loss compresses positions by ≤ one frame;
-    the PTSClock's strict-monotonic clamp absorbs the occasional 16th-frame overshoot past 1000 ms.)
+    The camera's audio ts is second-resolution (`ts_sec`, the SAME epoch as video) with a garbage
+    sub-second field. An AAC-LC frame lasts exactly 1024 samples (64 ms @16 kHz), so every frame
+    is stamped one frame after the last, and `ts_sec` is used only to CHECK that cadence: the
+    first frame of each camera second must land within RESYNC_MS of that second, otherwise the
+    timeline steps back onto it.
+
+    It used to restart the count at every camera second. 15.625 frames do not fit in a second,
+    so a second holds 15 or 16 of them and the step into the next second was 104 ms or 40 ms
+    instead of 64. A player that trusts the timestamps (Apple's HLS player, WebKit MSE) hears
+    that as a short dropout every few seconds (#141). The check keeps what the restart was for:
+    lost frames or a camera clock step cannot build into lasting A/V drift, they are corrected
+    in one step once they pass RESYNC_MS.
     """
     AAC_SAMPLES_PER_FRAME = 1024
+    # How far the cadence may sit from the camera's second before it is stepped back onto it.
+    # A healthy stream stays within one frame (64 ms); this leaves room for three lost frames
+    # and for a jittery second boundary, and is the most audio can trail video.
+    RESYNC_MS = 250.0
 
     def __init__(self, sample_rate=16000, samples_per_frame=AAC_SAMPLES_PER_FRAME):
         self._spf = samples_per_frame
         self._frame_ms = 1000.0 * samples_per_frame / float(sample_rate)
         self._cur_sec = None
-        self._sub = 0                           # frame index within the current second
+        self._next_ms = None                    # timestamp the next frame gets
+        self._locked = False                    # the cadence has been checked against a second
+        self._started = False                   # the first second boundary has been seen
+        self.n_resync = 0
 
     def timestamp_ms(self, ts_sec, sample_rate=None):
         """Absolute ms for an audio AU whose FRAMEINFO carries ts_sec (and optionally sample_rate)."""
-        # ┌─ DO NOT "FIX" THE ±56 ms SUB-INDEX OSCILLATION — it is correct by design. ───────────────┐
-        # │ `_sub * frame_ms` re-quantises 15.625 frame/s AAC-16k audio onto the 1 s ts_sec grid, so │
-        # │ the audio PTS LEADS its true sample time by 0..56 ms (mean −27.5 ms). This is BOUNDED    │
-        # │ and EXACTLY 8 s-PERIODIC (125-frame cycle) — NOT accumulating drift, NOT a constant      │
-        # │ offset; it returns to 0 every cycle and never grows on a 24/7 stream. It is the          │
-        # │ INTENTIONAL price of the per-second re-anchor below: the re-anchor turns a lost AU into  │
-        # │ a self-correcting ≤1 s gap instead of the cumulative A/V drift a free-running            │
-        # │ `anchor + k·64 ms` counter would accrue. The camera's sub-second ts is GARBAGE, so       │
-        # │ ±56 ms is the FLOOR without 1 s of look-ahead. It is sub-perceptual (mean < the ~45 ms   │
-        # │ ITU-R BT.1359 audio-ahead threshold; go2rtc AAC→Opus + the WebRTC jitter buffer re-time  │
-        # │ it away). "Cap _sub < 1000 ms" / "space frames evenly" REINTRODUCES drift. Leave it.     │
-        # └─────────────────────────────────────────────────────────────────────────────────────────┘
         if sample_rate:
             self._frame_ms = 1000.0 * self._spf / float(sample_rate)
-        if ts_sec != self._cur_sec:             # new camera second → re-anchor, reset the sub-index
-            self._cur_sec = ts_sec
-            self._sub = 0
-        ms = ts_sec * 1000.0 + self._sub * self._frame_ms
-        self._sub += 1
+        sec_ms = ts_sec * 1000.0
+        if self._next_ms is None:
+            self._next_ms = sec_ms              # the stream may start mid-second; fixed below
+        elif ts_sec != self._cur_sec:
+            # The first frame of a camera second starts within one frame of that second, so
+            # here — and only here — the cadence can be measured against the camera clock.
+            err = self._next_ms - sec_ms
+            # Until the first boundary the start may have been anywhere in its second, and
+            # a step made after a gap may have landed mid-second too. So the boundary after
+            # either is held to a single frame, and only then is the cadence trusted.
+            slack = self.RESYNC_MS if self._locked else self._frame_ms
+            if -slack <= err <= self._frame_ms + slack:
+                self._locked = True
+            else:
+                self._next_ms = sec_ms
+                self.n_resync += self._started
+                self._locked = False
+            self._started = True
+        self._cur_sec = ts_sec
+        ms = self._next_ms
+        self._next_ms += self._frame_ms
         return ms
+
+    def skip(self):
+        """One frame went by without a usable ts_sec: it still took a frame's time."""
+        if self._next_ms is not None:
+            self._next_ms += self._frame_ms
 
 
 class AVTimeline:
@@ -177,7 +197,7 @@ class AVTimeline:
     so a captured clip holds the same A/V sync the live stream proved (~0.2 ms/min drift).
 
     video(fi): PTS from the camera FRAMEINFO timestamp_ms (interpolated when absent).
-    audio(fi): PTS from the audio ts_sec via AudioTimeline (drift-free re-anchor).
+    audio(fi): PTS from the audio ts_sec via AudioTimeline (even 64 ms steps, checked each second).
     Both clocks SHARE one base, seeded ONLY from a VALID timestamp (the ts_valid gate) — never from a
     garbage ts, so it can't reproduce the base-shift bug. Separate PTSClock instances keep each track's
     monotonic timeline independent while the shared epoch preserves the inter-track offset.
@@ -256,11 +276,13 @@ class AVTimeline:
             self._ensure_base(fi['ts_sec'] * 1000)
             ms = self._atl.timestamp_ms(fi['ts_sec'], fi.get('sample_rate'))
             return self._a.feed(timestamp_ms=ms, ts_valid=True, is_keyframe=True)
+        self._atl.skip()                         # keep the cadence in step with the PTS below
         return self._a.feed(timestamp_ms=None, ts_valid=False, is_keyframe=True)
 
     def stats(self):
         d = self._v.stats()
         d['rebase'] = self.n_rebase
+        d['audio_resync'] = self._atl.n_resync
         return d
 
 
@@ -341,20 +363,21 @@ if __name__ == '__main__':
     assert rv['pts_ms'] == 0.0 and ra['pts_ms'] == 10.0   # same epoch → comparable timelines
     print("6 multi-track shared base: OK (video=0, audio=+10ms on same epoch)")
 
-    # 7) AudioTimeline: 64ms AAC cadence within a second, re-anchor on each new second
+    # 7) AudioTimeline: 64ms AAC cadence; the first second boundary fixes a mid-second start
     at = AudioTimeline(sample_rate=16000)
     ms = [at.timestamp_ms(1000) for _ in range(5)]
     assert ms == [1000000.0, 1000064.0, 1000128.0, 1000192.0, 1000256.0], ms
     ms2 = [at.timestamp_ms(1001) for _ in range(2)]
-    assert ms2 == [1001000.0, 1001064.0], ms2          # re-anchored to the new camera second
-    print("7 AudioTimeline cadence + per-second re-anchor: OK", ms[:3], "→", ms2[:2])
+    assert ms2 == [1001000.0, 1001064.0], ms2          # anchored to the first full camera second
+    print("7 AudioTimeline cadence + first-boundary anchor: OK", ms[:3], "→", ms2[:2])
 
-    # 8) drift-free on loss: frames lost mid-second do NOT accumulate; the next second re-anchors
+    # 8) once anchored, every step is one frame: no 40/104 ms step at a second boundary (#141)
     at = AudioTimeline(sample_rate=16000)
-    at.timestamp_ms(1000); at.timestamp_ms(1000)        # frames 0,1 then "lose" the rest of the second
-    c = at.timestamp_ms(1001)                            # re-anchors to the camera second exactly
-    assert c == 1001000.0, ("loss must not drift", c)    # a free-running counter would give 1000128
-    print("8 AudioTimeline drift-free across loss: OK (re-anchored to 1001000, no cumulative skew)")
+    at.timestamp_ms(999)
+    seq = [at.timestamp_ms(1000 + int(k * 64 // 1000)) for k in range(1000)]
+    steps = {round(b - a, 6) for a, b in zip(seq, seq[1:])}
+    assert steps == {64.0} and at.n_resync == 0, (steps, at.n_resync)
+    print("8 AudioTimeline even 64 ms steps across second boundaries: OK")
 
     # 9) audio through a SHARED-base PTSClock → monotonic PTS, A/V inter-track offset preserved
     base = 1780954281000                                 # audio's first ts (ms), shared epoch
