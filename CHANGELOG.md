@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.72]
+
+### Fixed
+- **The night light shows its new state at once.** After turning the night light on or off,
+  Home Assistant only showed the change after the next refresh, 12 to 22 seconds later on a
+  Cubo Plus, although the light itself had already switched. The new state (and the brightness,
+  when the camera took it) is now shown as soon as the camera accepts the command, and the
+  refresh still confirms it. Reported by @essentrix83 (#147).
+
 ## [2.6.71]
 
 ### Fixed
