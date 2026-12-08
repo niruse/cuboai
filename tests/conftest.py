@@ -89,6 +89,12 @@ class _DataUpdateCoordinator:
 
 _ha_module("homeassistant.components")
 _ha_module("homeassistant.components.switch", SwitchEntity=_entity_base("SwitchEntity"))
+_ha_module(
+    "homeassistant.components.light",
+    ATTR_BRIGHTNESS="brightness",
+    ColorMode=MagicMock(),
+    LightEntity=_entity_base("LightEntity"),
+)
 # Real module (not a MagicMock attribute) so `from homeassistant.components import
 # persistent_notification` resolves, and so tests can assert on async_create.
 _ha_module("homeassistant.components.persistent_notification", async_create=MagicMock())

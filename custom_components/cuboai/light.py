@@ -40,10 +40,17 @@ def _set_night_light(uid, account, password, camera_ip, on: bool, brightness: in
             auto_discover_lib=False,
         ) as sess:
             client = CuboAIClient(sess)
-            if brightness is not None:
-                client.set_brightness(brightness)
+            # On/off first, brightness second and on its own: some cameras
+            # (a Cubo Plus on firmware 2.0.2282, #145) never answer the
+            # brightness command, and its failure used to stop the light
+            # from being switched at all.
             if on is not None:
                 client.set_night_light(on)
+            if brightness is not None:
+                try:
+                    client.set_brightness(brightness)
+                except Exception as e:  # noqa: BLE001 -- the light is already switched
+                    _LOGGER.warning("Night light brightness not set (the camera did not answer): %s", e)
     except Exception as e:
         _LOGGER.error(f"Failed to set night light: {e}")
 
