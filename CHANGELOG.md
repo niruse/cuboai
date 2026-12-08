@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.71]
+
+### Fixed
+- **The night light turns on again on cameras that ignore the brightness command.** Turning the
+  night light on with a brightness sent the brightness first. Some cameras (a Cubo Plus on
+  firmware 2.0.2282) never answer that command, and its failure stopped the light from being
+  switched at all. The light is now switched first, and a brightness the camera does not answer
+  only writes a warning in the log. Reported by @essentrix83 (#145).
+
 ## [2.6.70]
 
 ### Fixed
