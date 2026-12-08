@@ -25,7 +25,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 def _set_night_light(uid, account, password, camera_ip, on: bool, brightness: int = None):
-    """Synchronous function to set night light."""
+    """Synchronous function to set night light.
+
+    Returns (switched, brightness_set): whether the camera took the on/off
+    command and the brightness command, so the entity can show the new state
+    straight away instead of waiting for the next refresh (#147).
+    """
+    switched = brightness_set = False
     try:
         from .tutk.cuboai_messages import CuboAIClient
         from .tutk.cuboai_session import get_session
@@ -46,13 +52,16 @@ def _set_night_light(uid, account, password, camera_ip, on: bool, brightness: in
             # from being switched at all.
             if on is not None:
                 client.set_night_light(on)
+                switched = True
             if brightness is not None:
                 try:
                     client.set_brightness(brightness)
+                    brightness_set = True
                 except Exception as e:  # noqa: BLE001 -- the light is already switched
                     _LOGGER.warning("Night light brightness not set (the camera did not answer): %s", e)
     except Exception as e:
         _LOGGER.error(f"Failed to set night light: {e}")
+    return switched, brightness_set
 
 
 class CuboNightLight(CoordinatorEntity, LightEntity):
@@ -93,16 +102,32 @@ class CuboNightLight(CoordinatorEntity, LightEntity):
             "model": "Baby Monitor",
         }
 
+    def _show(self, on, brightness_pct=None):
+        """Show what the camera just accepted, without waiting for the next
+        refresh: that refresh is debounced and then has to read the camera,
+        which took 12-22 s on a Cubo Plus (#147). The refresh still runs and
+        has the final word."""
+        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
+        local = cam.setdefault("local", {})
+        local["night_light_on"] = on
+        if brightness_pct is not None:
+            local["brightness"] = brightness_pct
+        self.async_write_ha_state()
+
     async def async_turn_on(self, **kwargs):
         brightness_ha = kwargs.get(ATTR_BRIGHTNESS)
         brightness_pct = int(brightness_ha / 255.0 * 100) if brightness_ha is not None else None
-        await self.hass.async_add_executor_job(
+        switched, brightness_set = await self.hass.async_add_executor_job(
             _set_night_light, self._uid, self._account, self._password, self._camera_ip, True, brightness_pct
         )
+        if switched:
+            self._show(True, brightness_pct if brightness_set else None)
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs):
-        await self.hass.async_add_executor_job(
+        switched, _ = await self.hass.async_add_executor_job(
             _set_night_light, self._uid, self._account, self._password, self._camera_ip, False, None
         )
+        if switched:
+            self._show(False)
         await self.coordinator.async_request_refresh()
