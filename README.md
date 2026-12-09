@@ -588,7 +588,7 @@ ONVIF and pulls the video from its streaming engine, like an NVR.
   takes effect in Protect within about 20 seconds, without re-adding the camera.
 - **Microphone audio** is off by default. In **Configure → Include microphone audio for these Protect cameras**,
   select the cameras you want to hear. Enable audio for the camera in Protect and play a new recording.
-  The bridge copies the selected video and encodes its microphone as mono AAC at 44.1 kHz.
+  The bridge copies the selected video and encodes microphone audio as mono AAC at the camera’s native 16 kHz.
   Clearing the selection removes the audio track from that camera's Protect stream on reconnect.
   If live audio stalls on a Mac but recordings sound fine, update Protect to
   [3.15.0 or later](https://community.ui.com/releases/UniFi-Protect-iOS-3-15-0/ee6db8a5-c5a9-4bbc-9a6d-71ab16e0c66a).

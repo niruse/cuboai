@@ -592,14 +592,13 @@ class Go2RTCManager:
                 if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
                     # Reuse the camera session without putting credentials in FFmpeg arguments.
                     # Zero mux delay prevents bursts of multiple AAC frames per packet.
-                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k"
+                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 16000 -ac 1 -b:a 64k"
                     gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
                         # Cap boosted peaks at -3 dBFS without automatic makeup gain.
                         filters.append("alimiter=limit=0.707946:level=0:latency=1")
-                    # Pace one AAC frame (1,024 samples) at a time.
-                    filters.extend(("aresample=44100", "asetnsamples=n=1024:p=0", "arealtime=limit=0.25"))
+                    filters.append("arealtime=limit=0.25")
                     source += " -af " + ",".join(filters)
                 self._streams[protect_stream_name(dev_id, self._options)] = [f"{source}#timeout=20"]
 
