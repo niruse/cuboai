@@ -26,6 +26,7 @@ from .const import (
     OPT_PROTECT_AUDIO_GAIN,
     OPT_PROTECT_ENABLED,
     OPT_VAAPI_DEVICE,
+    PROTECT_AUDIO_GAIN_DEFAULT,
     VAAPI_DEVICE_PATTERN,
     h264_encoder,
     h264_resolution,
@@ -602,7 +603,7 @@ class Go2RTCManager:
                     # Limit each RTP packet to one AAC frame. FFmpeg otherwise
                     # grouped two frames at 16 kHz, making 128 ms bursts.
                     source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k"
-                    gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, 0))
+                    gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
                         # Cap boosted peaks at -3 dBFS without automatic makeup gain.

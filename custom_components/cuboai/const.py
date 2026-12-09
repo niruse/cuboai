@@ -34,8 +34,10 @@ OPT_PROTECT_ENABLED = "unifi_protect_enabled"
 OPT_PROTECT_CAMERAS = "unifi_protect_cameras"
 OPT_PROTECT_AUDIO_CAMERAS = "unifi_protect_audio_cameras"
 OPT_PROTECT_AUDIO_GAIN = "unifi_protect_audio_gain_db"
-PROTECT_AUDIO_GAIN_MIN = -12
-PROTECT_AUDIO_GAIN_MAX = 24
+#: Shared gain for the selected microphones. Zero dB leaves their level unchanged.
+PROTECT_AUDIO_GAIN_DEFAULT = 0
+PROTECT_AUDIO_GAIN_MIN_DB = -12
+PROTECT_AUDIO_GAIN_MAX_DB = 24
 #: v2.6.37–2.6.40: the single camera exposed. Still read, so a camera adopted
 #: then keeps its port and MAC; no longer written.
 OPT_PROTECT_CAMERA = "unifi_protect_camera"

@@ -20,6 +20,7 @@ from custom_components.cuboai.const import (
     OPT_PROTECT_PASSWORD,
     OPT_PROTECT_PORT,
     OPT_PROTECT_USERNAME,
+    PROTECT_AUDIO_GAIN_DEFAULT,
 )
 
 DEV_A, DEV_B = "CB02AAAA00000001", "CB02BBBB00000002"
@@ -66,7 +67,7 @@ async def test_configure_offers_every_protect_field_switched_off():
     assert keys[OPT_PROTECT_PORT].default() == DESIRED_ONVIF_PORT == 8899
     assert keys[OPT_PROTECT_CAMERAS].default() == [DEV_A]
     assert keys[OPT_PROTECT_AUDIO_CAMERAS].default() == []
-    assert keys[OPT_PROTECT_AUDIO_GAIN].default() == 0
+    assert keys[OPT_PROTECT_AUDIO_GAIN].default() == PROTECT_AUDIO_GAIN_DEFAULT == 0
 
 
 def test_protect_gain_validates_the_range_and_remembers_the_setting():

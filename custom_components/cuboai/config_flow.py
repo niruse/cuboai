@@ -25,8 +25,9 @@ from .const import (
     OPT_PROTECT_PORTS,
     OPT_PROTECT_USERNAME,
     OPT_VAAPI_DEVICE,
-    PROTECT_AUDIO_GAIN_MAX,
-    PROTECT_AUDIO_GAIN_MIN,
+    PROTECT_AUDIO_GAIN_DEFAULT,
+    PROTECT_AUDIO_GAIN_MAX_DB,
+    PROTECT_AUDIO_GAIN_MIN_DB,
     PROTECT_USERNAME_DEFAULT,
     assign_protect_ports,
     effective_onvif_ports,
@@ -100,8 +101,9 @@ def _protect_schema(options: dict, cameras: list[dict], full: bool) -> dict:
         schema[vol.Optional(OPT_PROTECT_CAMERAS, default=exposed)] = cv.multi_select(choices)
         audio_cameras = [dev for dev in exposed if dev in (options.get(OPT_PROTECT_AUDIO_CAMERAS) or [])]
         schema[vol.Optional(OPT_PROTECT_AUDIO_CAMERAS, default=audio_cameras)] = cv.multi_select(choices)
-        schema[vol.Optional(OPT_PROTECT_AUDIO_GAIN, default=options.get(OPT_PROTECT_AUDIO_GAIN, 0))] = vol.All(
-            vol.Coerce(int), vol.Range(min=PROTECT_AUDIO_GAIN_MIN, max=PROTECT_AUDIO_GAIN_MAX)
+        gain_db = options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT)
+        schema[vol.Optional(OPT_PROTECT_AUDIO_GAIN, default=gain_db)] = vol.All(
+            vol.Coerce(int), vol.Range(min=PROTECT_AUDIO_GAIN_MIN_DB, max=PROTECT_AUDIO_GAIN_MAX_DB)
         )
     schema[vol.Optional(OPT_PROTECT_USERNAME, default=options.get(OPT_PROTECT_USERNAME, PROTECT_USERNAME_DEFAULT))] = (
         str
