@@ -177,24 +177,27 @@ def _execute_lullaby_cmd(uid, account, password, camera_ip, cmd_type: str, song_
                 # duration: minutes, 0 = repeat forever. The card path deliberately
                 # passes 0/None so the camera repeats and Home Assistant sends the stop.
                 duration = timer if (timer and timer > 0) else 0
-                op, payload = build_set_lullaby_schedule(
-                    volume=volume, duration=duration, get_resp_bytes=_schedule_echo()
-                )
-                log_to_file(f"[Lullaby] Setting vol/duration BEFORE play (vol={volume} dur={duration})")
-                if hasattr(sess, "ioctl"):
-                    sess.ioctl(op, payload)
+                echo = _schedule_echo()
+                op, payload = build_set_lullaby_schedule(volume=volume, duration=duration, get_resp_bytes=echo)
+                # The write is skipped when the camera already holds exactly these
+                # values: it is one more camera round trip before the sound starts
+                # (#149). The echo is timer @8, volume @12; the write is duration @4,
+                # volume @8. An unreadable or short echo always writes.
+                if echo is not None and len(echo) >= 16 and echo[8:16] == payload[4:12]:
+                    log_to_file(f"[Lullaby] vol/duration already set on the camera (vol={volume} dur={duration})")
                 else:
-                    sess._cubo_set(payload)
+                    log_to_file(f"[Lullaby] Setting vol/duration BEFORE play (vol={volume} dur={duration})")
+                    if hasattr(sess, "ioctl"):
+                        sess.ioctl(op, payload)
+                    else:
+                        sess._cubo_set(payload)
 
                 log_to_file(f"[Lullaby] Playing song: {song_uuid}")
                 resp = client.play_lullaby(song_uuid)
                 log_to_file(f"[Lullaby] Play response: {resp}")
-
-                import time
-
-                time.sleep(1)
-                ls = client.get_lullaby_status()
-                log_to_file(f"[Lullaby] Status after play: playing={ls.is_playing}")
+                # No wait-and-read-back here: it only wrote a log line, and it kept
+                # the session open ~2 s longer, which delayed the refresh that
+                # follows the command (#149). That refresh reads the play state.
             elif cmd_type == "stop":
                 # Must stop the EXACT uuid that is playing, fallback to default
                 if not song_uuid:

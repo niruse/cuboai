@@ -6,7 +6,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .utils import retry_camera_command
+from .utils import async_send_showing_at_once, retry_camera_command
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,20 +92,30 @@ class CuboSleepModeSwitch(CoordinatorEntity, SwitchEntity):
         }
 
     async def async_turn_on(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_sleep_mode, self._uid, self._account, self._password, self._camera_ip, True
+        await async_send_showing_at_once(
+            self,
+            "sleep_mode_on",
+            True,
+            _set_sleep_mode,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            True,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["sleep_mode_on"] = True
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_sleep_mode, self._uid, self._account, self._password, self._camera_ip, False
+        await async_send_showing_at_once(
+            self,
+            "sleep_mode_on",
+            False,
+            _set_sleep_mode,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            False,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["sleep_mode_on"] = False
-        self.async_write_ha_state()
 
 
 def _apply_verified(entity, key, requested, actual, label):
@@ -244,20 +254,30 @@ class CuboStatusLEDSwitch(CoordinatorEntity, SwitchEntity):
         }
 
     async def async_turn_on(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_status_led, self._uid, self._account, self._password, self._camera_ip, True
+        await async_send_showing_at_once(
+            self,
+            "status_light_on",
+            True,
+            _set_status_led,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            True,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["status_light_on"] = True
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_status_led, self._uid, self._account, self._password, self._camera_ip, False
+        await async_send_showing_at_once(
+            self,
+            "status_light_on",
+            False,
+            _set_status_led,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            False,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["status_light_on"] = False
-        self.async_write_ha_state()
 
 
 @retry_camera_command("Flip screen command")
@@ -317,20 +337,30 @@ class CuboFlipScreenSwitch(CoordinatorEntity, SwitchEntity):
         }
 
     async def async_turn_on(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_flip_screen, self._uid, self._account, self._password, self._camera_ip, True
+        await async_send_showing_at_once(
+            self,
+            "video_v_flip",
+            True,
+            _set_flip_screen,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            True,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["video_v_flip"] = True
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
-        await self.hass.async_add_executor_job(
-            _set_flip_screen, self._uid, self._account, self._password, self._camera_ip, False
+        await async_send_showing_at_once(
+            self,
+            "video_v_flip",
+            False,
+            _set_flip_screen,
+            self._uid,
+            self._account,
+            self._password,
+            self._camera_ip,
+            False,
         )
-        cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-        cam.setdefault("local", {})["video_v_flip"] = False
-        self.async_write_ha_state()
 
 
 @retry_camera_command("Baby presence command")

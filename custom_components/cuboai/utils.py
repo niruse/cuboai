@@ -102,6 +102,40 @@ def retry_camera_command(description: str, attempts: int = 2, delay: float = 2.0
     return decorator
 
 
+async def async_send_showing_at_once(entity, key, value, func, *args):
+    """Show a control's new value in Home Assistant, then send it to the camera.
+
+    A camera command takes 1-5 s (a new session, often a read and then a write),
+    and the entity used to show nothing until it returned (#149). The value is
+    written to the coordinator's data first; if the command fails it is put back
+    and the error is raised as before; a poll that replaced the data in the
+    meantime already holds what the camera reported, so it is left alone then.
+    """
+    data = entity.coordinator.data
+    local = data.setdefault("cameras", {}).setdefault(entity._device_id, {}).setdefault("local", {})
+    had_value = key in local
+    previous = local.get(key)
+    local[key] = value
+    entity.async_write_ha_state()
+    try:
+        result = await entity.hass.async_add_executor_job(func, *args)
+    except Exception:
+        if entity.coordinator.data is data:
+            if had_value:
+                local[key] = previous
+            else:
+                local.pop(key, None)
+        entity.async_write_ha_state()
+        raise
+    # A poll that finished while the command ran may hold the value it read
+    # before the camera took the command: the accepted value is written again.
+    now = entity.coordinator.data.setdefault("cameras", {}).setdefault(entity._device_id, {}).setdefault("local", {})
+    if now.get(key) != value:
+        now[key] = value
+        entity.async_write_ha_state()
+    return result
+
+
 def find_available_port(start_port=8555, max_port=8600):
     """Find an available port for go2rtc RTSP.
 
