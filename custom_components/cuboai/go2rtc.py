@@ -599,15 +599,17 @@ class Go2RTCManager:
                 if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
                     # go2rtc resolves the name locally. Keep RTSP credentials
                     # out of FFmpeg's arguments and reuse the camera session.
-                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-ar 16000 -ac 1 -b:a 64k"
+                    # Limit each RTP packet to one AAC frame. FFmpeg otherwise
+                    # grouped two frames at 16 kHz, making 128 ms bursts.
+                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k"
                     gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, 0))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
                         # Cap boosted peaks at -3 dBFS without automatic makeup gain.
                         filters.append("alimiter=limit=0.707946:level=0:latency=1")
-                    # Pace AAC at the camera's native rate. Protect's G.711
-                    # conversion dropped audio even with continuous RTP timestamps.
-                    filters.append("arealtime=limit=0.25")
+                    # Pace the 44.1 kHz AAC encoder one 1024-sample frame at a time.
+                    # This gives live clients a fresh packet every 23.2 ms.
+                    filters.extend(("aresample=44100", "asetnsamples=n=1024:p=0", "arealtime=limit=0.25"))
                     source += " -af " + ",".join(filters)
                 self._streams[protect_stream_name(dev_id, self._options)] = [f"{source}#timeout=20"]
 

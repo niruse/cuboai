@@ -64,11 +64,11 @@ def test_microphone_profile_matches_rtsp_and_encoder_options(namespace, prefix, 
         assert profile.find(f".//tt:Encoding[.='{codec}']", NS) is not None
     _, root = _call(device, "GetAudioEncoderConfigurations", namespace)
     enc = root.find(f".//{prefix}:Configurations", NS)
-    assert enc.findtext("tt:SampleRate", namespaces=NS) == "16"
+    assert enc.findtext("tt:SampleRate", namespaces=NS) == "44"
     assert enc.findtext("tt:Bitrate", namespaces=NS) == "64"
     _, root = _call(device, "GetAudioEncoderConfigurationOptions", namespace)
     assert root.findtext(".//tt:Encoding", namespaces=NS) == codec
-    assert root.findtext(".//tt:SampleRateList/tt:Items", namespaces=NS) == "16"
+    assert root.findtext(".//tt:SampleRateList/tt:Items", namespaces=NS) == "44"
     assert root.findtext(".//tt:BitrateList/tt:Items", namespaces=NS) == "64"
     _, root = _call(device, "GetStreamUri", namespace)
     assert next(e.text for e in root.iter() if e.tag.endswith("}Uri")) == f"rtsp://10.9.8.7:8557/{spec.stream}"

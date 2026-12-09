@@ -570,7 +570,7 @@ def _audio_encoder(tag: str, *, media2: bool = False) -> str:
     )
     return (
         f'<{tag} token="aec"><tt:Name>AAC microphone</tt:Name><tt:UseCount>2</tt:UseCount>'
-        f"<tt:Encoding>{encoding}</tt:Encoding><tt:Bitrate>64</tt:Bitrate><tt:SampleRate>16</tt:SampleRate>"
+        f"<tt:Encoding>{encoding}</tt:Encoding><tt:Bitrate>64</tt:Bitrate><tt:SampleRate>44</tt:SampleRate>"
         f"{transport}</{tag}>"
     )
 
@@ -579,7 +579,7 @@ def _audio_options(*, media2: bool = False) -> str:
     encoding = "MPEG4-GENERIC" if media2 else "AAC"
     values = (
         f"<tt:Encoding>{encoding}</tt:Encoding><tt:BitrateList><tt:Items>64</tt:Items></tt:BitrateList>"
-        "<tt:SampleRateList><tt:Items>16</tt:Items></tt:SampleRateList>"
+        "<tt:SampleRateList><tt:Items>44</tt:Items></tt:SampleRateList>"
     )
     if media2:
         return f"<tr2:Options>{values}</tr2:Options>"

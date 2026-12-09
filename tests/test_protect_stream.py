@@ -104,7 +104,7 @@ def test_only_selected_camera_gets_aac_with_video_passthrough():
     assert selected_stream in streams
     assert streams[f"cuboai_protect_{B}"] == [
         f"ffmpeg:{selected_stream}#video=copy#audio=aac"
-        "#raw=-ar 16000 -ac 1 -b:a 64k -af arealtime=limit=0.25#timeout=20"
+        "#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k -af aresample=44100,asetnsamples=n=1024:p=0,arealtime=limit=0.25#timeout=20"
     ]
 
 
@@ -118,8 +118,8 @@ def test_gain_only_changes_the_protect_audio_stream_and_limits_boosted_peaks():
         streams = _plan({**options, OPT_PROTECT_AUDIO_GAIN: gain})
         alias = f"cuboai_protect_{A}"
         assert streams[alias] == [
-            f"ffmpeg:cuboai_combined_{A}#video=copy#audio=aac#raw=-ar 16000 -ac 1 -b:a 64k -af {filters}"
-            "arealtime=limit=0.25#timeout=20"
+            f"ffmpeg:cuboai_combined_{A}#video=copy#audio=aac#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k -af {filters}"
+            "aresample=44100,asetnsamples=n=1024:p=0,arealtime=limit=0.25#timeout=20"
         ]
         assert streams[f"cuboai_protect_{B}"] == [f"rtsp://127.0.0.1:8557/cuboai_combined_{B}?video#timeout=20"]
         assert all("volume=" not in source for name, sources in streams.items() if name != alias for source in sources)
