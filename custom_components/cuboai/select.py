@@ -5,6 +5,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .utils import async_send_showing_at_once, retry_camera_command
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities(entities)
 
 
+@retry_camera_command("Night vision command")
 def _set_night_vision(uid, account, password, camera_ip, mode: int):
     """Synchronous function to set night vision."""
     try:
@@ -59,7 +61,10 @@ def _set_night_vision(uid, account, password, camera_ip, mode: int):
                 resp_type, raw = sess._send_ioc(*build_get_hw_control())
                 sess._send_ioc(*build_set_hw_control(raw, night_vision_mode=mode))
     except Exception as e:
+        # Raised, not swallowed: the entity used to show the new mode although the
+        # camera never took it, until the next poll put the old one back.
         _LOGGER.error(f"Failed to set night vision: {e}")
+        raise
 
 
 class CuboNightVisionSelect(CoordinatorEntity, SelectEntity):
@@ -96,9 +101,14 @@ class CuboNightVisionSelect(CoordinatorEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         mode_int = OPTIONS_MAP.get(option)
         if mode_int is not None:
-            await self.hass.async_add_executor_job(
-                _set_night_vision, self._uid, self._account, self._password, self._camera_ip, mode_int
+            await async_send_showing_at_once(
+                self,
+                "night_vision",
+                mode_int,
+                _set_night_vision,
+                self._uid,
+                self._account,
+                self._password,
+                self._camera_ip,
+                mode_int,
             )
-            cam = self.coordinator.data.setdefault("cameras", {}).setdefault(self._device_id, {})
-            cam.setdefault("local", {})["night_vision"] = mode_int
-            self.async_write_ha_state()

@@ -130,10 +130,16 @@ def _fetch_local_data(
                             lw = {}
 
                         try:
-                            th = client.get_temp_humidity()
-
-                            temp = lw.get("temp_c") if lw.get("temp_c") is not None else th.temperature
-                            humid = lw.get("humidity_pct") if lw.get("humidity_pct") is not None else th.humidity
+                            # get_temp_humidity is only the fallback for a value the
+                            # lightweight status did not carry, so it is not asked for
+                            # when both are there: one camera round trip less per poll
+                            # (#149).
+                            temp = lw.get("temp_c")
+                            humid = lw.get("humidity_pct")
+                            if temp is None or humid is None:
+                                th = client.get_temp_humidity()
+                                temp = temp if temp is not None else th.temperature
+                                humid = humid if humid is not None else th.humidity
 
                             if temp is not None and -20 <= temp <= 60:
                                 data["temperature"] = temp

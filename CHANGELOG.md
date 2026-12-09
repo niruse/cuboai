@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.73]
+
+### Changed
+- **A lullaby starts sooner.** Play wrote the volume and the timer to the camera every time,
+  even when the camera already had exactly these values, and then waited a second and read the
+  status back only to write it in the log. The write is now skipped when nothing would change,
+  and the wait and the read-back are gone, so the refresh after play also starts about 2 seconds
+  earlier. Reported by @essentrix83 (#149).
+- **Night vision, flip screen, sleep mode and the status LED show their new value at once.** They
+  used to change in Home Assistant only after the camera answered, 1 to 5 seconds later. If the
+  camera does not take the command the old value comes back and the error is shown (#149).
+- **Each refresh asks the camera one question less.** Temperature and humidity were read twice;
+  the second read now happens only when the first did not carry them (#149).
+
+### Fixed
+- **A night vision change the camera did not take is now an error.** It was only written in the
+  log, and the entity showed the new mode until the next refresh put the old one back. The
+  command is also tried a second time, like the other camera commands.
+
 ## [2.6.72]
 
 ### Fixed

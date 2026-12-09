@@ -89,6 +89,7 @@ class _DataUpdateCoordinator:
 
 _ha_module("homeassistant.components")
 _ha_module("homeassistant.components.switch", SwitchEntity=_entity_base("SwitchEntity"))
+_ha_module("homeassistant.components.select", SelectEntity=_entity_base("SelectEntity"))
 _ha_module(
     "homeassistant.components.light",
     ATTR_BRIGHTNESS="brightness",

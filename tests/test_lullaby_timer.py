@@ -202,5 +202,7 @@ def test_play_with_no_timer_is_repeat_forever():
 
 
 def test_play_converts_minutes_to_the_cameras_seconds_encoding():
-    sent = _run_cmd("play", volume=None, timer=30)
+    # The camera is on repeat here: a play that asks for what the camera already
+    # holds sends no write at all (#149, tests/test_issue_149.py).
+    sent = _run_cmd("play", volume=None, timer=30, cam_timer=0)
     assert sent["timer"] == 1800
