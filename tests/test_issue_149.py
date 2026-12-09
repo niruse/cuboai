@@ -292,3 +292,119 @@ def test_a_night_vision_command_the_camera_refuses_is_an_error():
     ):
         select._set_night_vision("uid", "acct", "pw", "192.0.2.10", 1)
     assert sess.ioctl.call_count == 2, "one retry, like the other camera commands"
+
+
+# --- settings that rarely change are not read on every poll -------------------
+
+SETTING_KEYS = {"brightness", "cry_detect", "cry_detect_sensitivity", "cough_detect", "lullaby_volume"}
+
+
+def _fetch_with(fetch_settings):
+    client = MagicMock()
+    client.get_lightweight_status.return_value = {"temp_c": 24.0, "humidity_pct": 55.0}
+    client.get_cry_detect_status.return_value = {"enabled": True, "sensitivity": 2}
+    client.get_cough_status.return_value = {"enabled": True}
+    client.get_lullaby_schedule.return_value = {"volume": 40, "timer_mode": 1800, "timer": "30 min"}
+    sess = MagicMock()
+    raw = bytearray(64)
+    struct.pack_into("<I", raw, 24, 60)
+    sess.ioctl.return_value = (0, bytes(raw))
+    ctx = MagicMock()
+    ctx.__enter__ = MagicMock(return_value=sess)
+    ctx.__exit__ = MagicMock(return_value=False)
+    with (
+        patch("custom_components.cuboai.tutk.cuboai_session.get_session", return_value=ctx),
+        patch("custom_components.cuboai.tutk.cuboai_messages.CuboAIClient", return_value=client),
+    ):
+        data = coordinator._fetch_local_data("uid", "acct", "pw", "192.0.2.10", fetch_settings=fetch_settings)
+    return data, client, sess
+
+
+def test_a_full_poll_reads_the_settings():
+    data, client, sess = _fetch_with(True)
+    assert client.get_cry_detect_status.called and client.get_cough_status.called
+    assert client.get_lullaby_schedule.called and sess.ioctl.called
+    assert {"cry_detect", "cry_detect_sensitivity", "cough_detect", "lullaby_volume"} <= set(data)
+    assert data["lullaby_timer_minutes"] == 30
+
+
+def test_a_light_poll_leaves_the_settings_out_and_their_keys_absent():
+    """Absent, not None: absence is what makes the coordinator carry the last reading."""
+    data, client, sess = _fetch_with(False)
+    assert not client.get_cry_detect_status.called
+    assert not client.get_cough_status.called
+    assert not client.get_lullaby_schedule.called
+    assert not sess.ioctl.called, "the light style read"
+    assert not (SETTING_KEYS | {"lullaby_timer_minutes", "lullaby_timer_name"}) & set(data)
+    # everything that changes by itself is still read
+    assert client.get_hw_control.called and client.get_sleep_mode.called and client.get_lullaby_status.called
+    assert "lullaby_playing" in data and "temperature" in data
+
+
+def _coord(interval=60):
+    import datetime as _dt
+
+    c = object.__new__(coordinator.CuboAICoordinator)
+    c.update_interval = _dt.timedelta(seconds=interval)
+    c._last_local_poll = {}
+    c._settings_skipped = {}
+    return c
+
+
+def test_scheduled_polls_read_the_settings_first_and_then_every_fifth_time():
+    c = _coord()
+    due = [c._settings_read_due(DEVICE, now=1000 + 70 * i) for i in range(11)]
+    assert due == [True, False, False, False, False, True, False, False, False, False, True]
+
+
+def test_a_refresh_that_was_asked_for_reads_the_settings():
+    c = _coord()
+    assert c._settings_read_due(DEVICE, now=1000) is True
+    assert c._settings_read_due(DEVICE, now=1070) is False
+    assert c._settings_read_due(DEVICE, now=1085) is True, "15 s after a poll: somebody asked for it"
+    assert c._settings_read_due(DEVICE, now=1155) is False, "and the count starts again"
+
+
+def test_each_camera_keeps_its_own_count():
+    c = _coord()
+    assert c._settings_read_due("A", now=1000) is True
+    assert c._settings_read_due("A", now=1070) is False
+    assert c._settings_read_due("B", now=1070) is True
+
+
+def _local_fetch(c, result):
+    seen = []
+
+    async def _job(func, *args):
+        seen.append(args[-1])
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    c.hass = MagicMock()
+    c.hass.async_add_executor_job = _job
+    c._entry = MagicMock()
+    c._entry.options = {}
+    c._entry.data = {}
+    c._history_caches = {}
+
+    async def _go():
+        c._local_fetch_slots = asyncio.Semaphore(4)
+        try:
+            return await c._local_fetch(DEVICE, "uid", "acct", "pw", "192.0.2.10", False)
+        except RuntimeError:
+            return None
+
+    asyncio.run(_go())
+    return seen
+
+
+@pytest.mark.parametrize("failure", [{}, RuntimeError("camera unreachable")])
+def test_a_full_read_that_failed_is_owed_again_at_the_next_poll(failure):
+    c = _coord()
+    clock = iter([1000.0, 1070.0, 1140.0])
+    real = c._settings_read_due
+    c._settings_read_due = lambda device_id: real(device_id, now=next(clock))
+    assert _local_fetch(c, failure) == [True]
+    assert _local_fetch(c, {"wifi_quality": 3}) == [True], "the failed full read was not repeated"
+    assert _local_fetch(c, {"wifi_quality": 3}) == [False]

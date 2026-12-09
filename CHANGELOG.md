@@ -13,8 +13,13 @@ All notable changes to this project will be documented in this file.
 - **Night vision, flip screen, sleep mode and the status LED show their new value at once.** They
   used to change in Home Assistant only after the camera answered, 1 to 5 seconds later. If the
   camera does not take the command the old value comes back and the error is shown (#149).
-- **Each refresh asks the camera one question less.** Temperature and humidity were read twice;
-  the second read now happens only when the first did not carry them (#149).
+- **A refresh is shorter.** One refresh asked the camera about 14 questions one after another and
+  took 10 to 11 seconds on a Cubo Plus. Temperature and humidity were read twice; the second read
+  now happens only when the first did not carry them. Four settings that only change when you
+  change them (night light brightness, cry detection, cough detection, lullaby volume and timer)
+  are now read on every fifth refresh, and on every refresh that follows a command from Home
+  Assistant. A change made in the CuboAI app to one of these four can therefore take a few
+  minutes to show (#149).
 
 ### Fixed
 - **A night vision change the camera did not take is now an error.** It was only written in the
