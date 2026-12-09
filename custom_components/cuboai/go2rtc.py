@@ -22,6 +22,8 @@ from .const import (
     H264_RESOLUTIONS,
     NOTIFY_ON_RESTART_DEFAULT,
     OPT_NOTIFY_ON_RESTART,
+    OPT_PROTECT_AUDIO_CAMERAS,
+    OPT_PROTECT_AUDIO_GAIN,
     OPT_PROTECT_ENABLED,
     OPT_VAAPI_DEVICE,
     VAAPI_DEVICE_PATTERN,
@@ -578,9 +580,8 @@ class Go2RTCManager:
             # up a changed address (seen live), so ticking "Transcode to H.264"
             # after adopting silently kept a Cubo 3 on HEVC. With a fixed name
             # the address never changes; only what is behind it does, from the
-            # next reconnect on. An RTSP loopback, not an ffmpeg leg: a pure
-            # re-read costs no transcode and spawns no extra process (go2rtc
-            # rejects a bare stream name as a source).
+            # next reconnect on. By default an RTSP loopback shares the video
+            # without spawning a process. Microphone audio needs an FFmpeg leg.
             if self._options.get(OPT_PROTECT_ENABLED) and dev_id in protect_camera_ids(self._options, self._cameras):
                 rtsp_port = getattr(self, "_rtsp_port", None) or int(self._options.get("rtsp_port", 8555))
                 userinfo = ""
@@ -592,9 +593,23 @@ class Go2RTCManager:
                         f"{quote(self._options['nvr_password'], safe='')}@"
                     )
                 target = protect_stream_target(dev_id, self._options)
-                self._streams[protect_stream_name(dev_id, self._options)] = [
-                    f"rtsp://{userinfo}127.0.0.1:{rtsp_port}/{target}#timeout=20",
-                ]
+                # Protect caches its own URI. Filter the alias at the source
+                # so turning off the microphone also silences cached players.
+                source = f"rtsp://{userinfo}127.0.0.1:{rtsp_port}/{target}?video"
+                if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
+                    # go2rtc resolves the name locally. Keep RTSP credentials
+                    # out of FFmpeg's arguments and reuse the camera session.
+                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-ar 16000 -ac 1 -b:a 64k"
+                    gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, 0))
+                    filters = [f"volume={gain_db}dB"] if gain_db else []
+                    if gain_db > 0:
+                        # Cap boosted peaks at -3 dBFS without automatic makeup gain.
+                        filters.append("alimiter=limit=0.707946:level=0:latency=1")
+                    # Pace AAC at the camera's native rate. Protect's G.711
+                    # conversion dropped audio even with continuous RTP timestamps.
+                    filters.append("arealtime=limit=0.25")
+                    source += " -af " + ",".join(filters)
+                self._streams[protect_stream_name(dev_id, self._options)] = [f"{source}#timeout=20"]
 
             # Recorded footage from the camera's own DVR. Declared here rather
             # than added over go2rtc's API, which rejects `exec:` sources (it

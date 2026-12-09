@@ -55,6 +55,7 @@ from xml.sax.saxutils import escape
 
 from .const import (
     DOMAIN,
+    OPT_PROTECT_AUDIO_CAMERAS,
     OPT_PROTECT_PASSWORD,
     OPT_PROTECT_USERNAME,
     PROTECT_USERNAME_DEFAULT,
@@ -127,12 +128,13 @@ def _envelope(body: str) -> str:
     return _ENV_OPEN + body + _ENV_CLOSE
 
 
-def soap_fault(sender: bool, subcode: str, reason: str) -> tuple[int, str]:
+def soap_fault(sender: bool, subcode: str, reason: str, detail_code: str | None = None) -> tuple[int, str]:
     """A SOAP 1.2 fault. Sender faults are HTTP 400, Receiver faults 500."""
     code = "s:Sender" if sender else "s:Receiver"
+    detail = f"<s:Subcode><s:Value>ter:{detail_code}</s:Value></s:Subcode>" if detail_code else ""
     body = (
         f"<s:Fault><s:Code><s:Value>{code}</s:Value><s:Subcode><s:Value>ter:{subcode}</s:Value>"
-        f'</s:Subcode></s:Code><s:Reason><s:Text xml:lang="en">{escape(reason)}</s:Text></s:Reason></s:Fault>'
+        f'{detail}</s:Subcode></s:Code><s:Reason><s:Text xml:lang="en">{escape(reason)}</s:Text></s:Reason></s:Fault>'
     )
     return (400 if sender else 500), _envelope(body)
 
@@ -244,6 +246,7 @@ class DeviceSpec:
     fps: int = 10
     bitrate_kbps: int = 2048
     gov_length: int = 20
+    audio_enabled: bool = False
 
     @property
     def serial(self) -> str:
@@ -273,9 +276,8 @@ class DeviceSpec:
 
     @property
     def stream_uri(self) -> str:
-        # `?video`: Protect cannot play AAC (it breaks the stream), so v1 hands
-        # it video only. go2rtc serves the same stream without the audio track.
-        return f"rtsp://{self.rtsp_userinfo}{self.host_ip}:{self.rtsp_port}/{self.stream}?video"
+        # The recorder caches this address. The alias selects the tracks.
+        return f"rtsp://{self.rtsp_userinfo}{self.host_ip}:{self.rtsp_port}/{self.stream}"
 
     @property
     def snapshot_uri(self) -> str:
@@ -342,7 +344,10 @@ class OnvifDevice:
                 client,
             )
             return soap_fault(False, "ActionNotSupported", f"{req.operation} is not supported")
-        return 200, _envelope(handler(spec, req))
+        response = handler(spec, req)
+        if isinstance(response, tuple):
+            return response
+        return 200, _envelope(response)
 
     # — dispatch —
 
@@ -544,12 +549,71 @@ def _video_encoder_configuration(spec: DeviceSpec, token: str) -> str:
     )
 
 
+def _audio_source(tag: str) -> str:
+    return (
+        f'<{tag} token="asc"><tt:Name>Microphone</tt:Name><tt:UseCount>2</tt:UseCount>'
+        f"<tt:SourceToken>mic</tt:SourceToken></{tag}>"
+    )
+
+
+def _audio_encoder(tag: str, *, media2: bool = False) -> str:
+    encoding = "MPEG4-GENERIC" if media2 else "AAC"
+    # Media v1 requires multicast settings and a session timeout even for unicast.
+    transport = (
+        ""
+        if media2
+        else (
+            "<tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type><tt:IPv4Address>0.0.0.0</tt:IPv4Address>"
+            "</tt:Address><tt:Port>0</tt:Port><tt:TTL>0</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast>"
+            "<tt:SessionTimeout>PT60S</tt:SessionTimeout>"
+        )
+    )
+    return (
+        f'<{tag} token="aec"><tt:Name>AAC microphone</tt:Name><tt:UseCount>2</tt:UseCount>'
+        f"<tt:Encoding>{encoding}</tt:Encoding><tt:Bitrate>64</tt:Bitrate><tt:SampleRate>16</tt:SampleRate>"
+        f"{transport}</{tag}>"
+    )
+
+
+def _audio_options(*, media2: bool = False) -> str:
+    encoding = "MPEG4-GENERIC" if media2 else "AAC"
+    values = (
+        f"<tt:Encoding>{encoding}</tt:Encoding><tt:BitrateList><tt:Items>64</tt:Items></tt:BitrateList>"
+        "<tt:SampleRateList><tt:Items>16</tt:Items></tt:SampleRateList>"
+    )
+    if media2:
+        return f"<tr2:Options>{values}</tr2:Options>"
+    return f"<trt:Options><tt:Options>{values}</tt:Options></trt:Options>"
+
+
+def _audio_response(tag: str, content: str):
+    def handler(spec: DeviceSpec, req: SoapRequest) -> str | tuple[int, str]:
+        profile = _requested_token(req, "ProfileToken")
+        if (profile is not None or req.operation.startswith("GetCompatible")) and profile not in PROFILE_TOKENS:
+            return soap_fault(True, "InvalidArgVal", "Profile does not exist", "NoProfile")
+
+        token = _requested_token(req, "ConfigurationToken")
+        if token is not None or req.operation.endswith("Configuration"):
+            expected = "asc" if "AudioSource" in req.operation else "aec"
+            if not spec.audio_enabled or token != expected:
+                return soap_fault(True, "InvalidArgVal", "Audio configuration does not exist", "NoConfig")
+
+        # Inventory operations allow an empty list. Options require a payload.
+        if not spec.audio_enabled and req.operation.endswith("ConfigurationOptions"):
+            return soap_fault(False, "ActionNotSupported", "Audio is disabled")
+        return f"<{tag}Response>{content if spec.audio_enabled else ''}</{tag}Response>"
+
+    return handler
+
+
 def _profile(spec: DeviceSpec, token: str, tag: str = "trt:Profiles") -> str:
+    microphone = _audio_source("tt:AudioSourceConfiguration") if spec.audio_enabled else ""
+    encoder = _audio_encoder("tt:AudioEncoderConfiguration") if spec.audio_enabled else ""
     return (
         f'<{tag} token="{token}" fixed="true"><tt:Name>{token}</tt:Name>'
         f'<tt:VideoSourceConfiguration token="vsc">{_video_source_configuration(spec)}</tt:VideoSourceConfiguration>'
-        f'<tt:VideoEncoderConfiguration token="vec_{token}">{_video_encoder_configuration(spec, "vec_" + token)}'
-        f"</tt:VideoEncoderConfiguration></{tag}>"
+        f'{microphone}<tt:VideoEncoderConfiguration token="vec_{token}">{_video_encoder_configuration(spec, "vec_" + token)}'
+        f"</tt:VideoEncoderConfiguration>{encoder}</{tag}>"
     )
 
 
@@ -659,15 +723,35 @@ _MEDIA_OPS = {
     ),
     "GetStreamUri": lambda s, r: _media_uri("GetStreamUri", s.stream_uri),
     "GetSnapshotUri": lambda s, r: _media_uri("GetSnapshotUri", s.snapshot_uri),
-    # v1 is video-only: no audio, no analytics, no metadata, no OSD.
-    "GetAudioSources": _empty("GetAudioSources"),
-    "GetAudioSourceConfigurations": _empty("GetAudioSourceConfigurations"),
-    "GetAudioEncoderConfigurations": _empty("GetAudioEncoderConfigurations"),
+    "GetAudioSources": _audio_response(
+        "trt:GetAudioSources", '<trt:AudioSources token="mic"><tt:Channels>1</tt:Channels></trt:AudioSources>'
+    ),
+    "GetAudioSourceConfigurations": _audio_response(
+        "trt:GetAudioSourceConfigurations", _audio_source("trt:Configurations")
+    ),
+    "GetAudioSourceConfiguration": _audio_response(
+        "trt:GetAudioSourceConfiguration", _audio_source("trt:Configuration")
+    ),
+    "GetAudioEncoderConfigurations": _audio_response(
+        "trt:GetAudioEncoderConfigurations", _audio_encoder("trt:Configurations")
+    ),
+    "GetAudioEncoderConfiguration": _audio_response(
+        "trt:GetAudioEncoderConfiguration", _audio_encoder("trt:Configuration")
+    ),
+    "GetAudioEncoderConfigurationOptions": _audio_response("trt:GetAudioEncoderConfigurationOptions", _audio_options()),
+    "GetAudioSourceConfigurationOptions": _audio_response(
+        "trt:GetAudioSourceConfigurationOptions",
+        "<trt:Options><tt:InputTokensAvailable>mic</tt:InputTokensAvailable></trt:Options>",
+    ),
     "GetAudioOutputs": _empty("GetAudioOutputs"),
     "GetAudioOutputConfigurations": _empty("GetAudioOutputConfigurations"),
     "GetAudioDecoderConfigurations": _empty("GetAudioDecoderConfigurations"),
-    "GetCompatibleAudioSourceConfigurations": _empty("GetCompatibleAudioSourceConfigurations"),
-    "GetCompatibleAudioEncoderConfigurations": _empty("GetCompatibleAudioEncoderConfigurations"),
+    "GetCompatibleAudioSourceConfigurations": _audio_response(
+        "trt:GetCompatibleAudioSourceConfigurations", _audio_source("trt:Configurations")
+    ),
+    "GetCompatibleAudioEncoderConfigurations": _audio_response(
+        "trt:GetCompatibleAudioEncoderConfigurations", _audio_encoder("trt:Configurations")
+    ),
     "GetVideoAnalyticsConfigurations": _empty("GetVideoAnalyticsConfigurations"),
     "GetMetadataConfigurations": _empty("GetMetadataConfigurations"),
     "GetOSDs": _empty("GetOSDs"),
@@ -697,7 +781,9 @@ def _v2_profile(spec: DeviceSpec, token: str) -> str:
     return (
         f'<tr2:Profiles token="{token}" fixed="true"><tr2:Name>{token}</tr2:Name><tr2:Configurations>'
         + _v2_source(spec, "tr2:VideoSource")
+        + (_audio_source("tr2:AudioSource") if spec.audio_enabled else "")
         + _v2_encoder(spec, token, "tr2:VideoEncoder")
+        + (_audio_encoder("tr2:AudioEncoder", media2=True) if spec.audio_enabled else "")
         + "</tr2:Configurations></tr2:Profiles>"
     )
 
@@ -731,10 +817,11 @@ def _v2_uri(op: str, uri: str) -> str:
 
 
 def _v2_service_capabilities(spec: DeviceSpec, _req) -> str:
+    audio = " AudioSource AudioEncoder" if spec.audio_enabled else ""
     return (
         '<tr2:GetServiceCapabilitiesResponse><tr2:Capabilities SnapshotUri="true" Rotation="false" '
         'VideoSourceMode="false" OSD="false" Mask="false" SourceMask="false">'
-        '<tr2:ProfileCapabilities MaximumNumberOfProfiles="2" ConfigurationsSupported="VideoSource VideoEncoder"/>'
+        f'<tr2:ProfileCapabilities MaximumNumberOfProfiles="2" ConfigurationsSupported="VideoSource VideoEncoder{audio}"/>'
         '<tr2:StreamingCapabilities RTSPStreaming="true" RTPMulticast="false" RTP_RTSP_TCP="true" '
         'NonAggregateControl="false" AutoStartMulticast="false"/></tr2:Capabilities></tr2:GetServiceCapabilitiesResponse>'
     )
@@ -756,9 +843,19 @@ _MEDIA2_OPS = {
     "GetVideoEncoderConfigurationOptions": _v2_encoder_options,
     "GetStreamUri": lambda s, r: _v2_uri("GetStreamUri", s.stream_uri),
     "GetSnapshotUri": lambda s, r: _v2_uri("GetSnapshotUri", s.snapshot_uri),
-    # This feature is video-only for now.
-    "GetAudioSourceConfigurations": _v2_empty("GetAudioSourceConfigurations"),
-    "GetAudioEncoderConfigurations": _v2_empty("GetAudioEncoderConfigurations"),
+    "GetAudioSourceConfigurations": _audio_response(
+        "tr2:GetAudioSourceConfigurations", _audio_source("tr2:Configurations")
+    ),
+    "GetAudioEncoderConfigurations": _audio_response(
+        "tr2:GetAudioEncoderConfigurations", _audio_encoder("tr2:Configurations", media2=True)
+    ),
+    "GetAudioEncoderConfigurationOptions": _audio_response(
+        "tr2:GetAudioEncoderConfigurationOptions", _audio_options(media2=True)
+    ),
+    "GetAudioSourceConfigurationOptions": _audio_response(
+        "tr2:GetAudioSourceConfigurationOptions",
+        "<tr2:Options><tt:InputTokensAvailable>mic</tt:InputTokensAvailable></tr2:Options>",
+    ),
     "GetAudioOutputConfigurations": _v2_empty("GetAudioOutputConfigurations"),
     "GetAudioDecoderConfigurations": _v2_empty("GetAudioDecoderConfigurations"),
     "GetMetadataConfigurations": _v2_empty("GetMetadataConfigurations"),
@@ -1040,6 +1137,7 @@ class OnvifService:
             rtsp_userinfo=userinfo,
             h264_profile="High" if dev in (opts.get("h264_cameras") or []) else "Main",
             encoding=self.encoding_for(dev),
+            audio_enabled=dev in (opts.get(OPT_PROTECT_AUDIO_CAMERAS) or []),
         )
 
     def encoding_for(self, dev: str) -> str:

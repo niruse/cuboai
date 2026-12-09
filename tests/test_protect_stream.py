@@ -11,7 +11,13 @@ names the mutation it kills.
 import asyncio
 from unittest.mock import MagicMock
 
-from custom_components.cuboai.const import OPT_PROTECT_CAMERA, OPT_PROTECT_ENABLED
+from custom_components.cuboai.const import (
+    OPT_PROTECT_AUDIO_CAMERAS,
+    OPT_PROTECT_AUDIO_GAIN,
+    OPT_PROTECT_CAMERA,
+    OPT_PROTECT_CAMERAS,
+    OPT_PROTECT_ENABLED,
+)
 from custom_components.cuboai.go2rtc import Go2RTCManager
 
 A, B = "CB02AAAA00000001", "SW05BBBB00000002"
@@ -43,7 +49,7 @@ def test_the_alias_re_reads_the_native_stream_by_default():
     """A pure RTSP loopback — no transcode, no extra process. Kill: target
     changed, or an ffmpeg leg used."""
     src = _plan({OPT_PROTECT_ENABLED: True})[f"cuboai_protect_{A}"]
-    assert src == [f"rtsp://127.0.0.1:8557/cuboai_combined_{A}#timeout=20"]
+    assert src == [f"rtsp://127.0.0.1:8557/cuboai_combined_{A}?video#timeout=20"]
 
 
 def test_the_alias_follows_the_h264_option():
@@ -52,7 +58,7 @@ def test_the_alias_follows_the_h264_option():
     # Built from a variable: test_issue_85 scans every file for literal
     # rtsp:// paths to anything but combined/speaker/dvr.
     transcode = f"cuboai_h264_{A}"
-    assert src == [f"rtsp://127.0.0.1:8557/{transcode}#timeout=20"]
+    assert src == [f"rtsp://127.0.0.1:8557/{transcode}?video#timeout=20"]
 
 
 def test_the_alias_authenticates_when_the_rtsp_listener_requires_it():
@@ -60,7 +66,7 @@ def test_the_alias_authenticates_when_the_rtsp_listener_requires_it():
     credentials. Kill: userinfo dropped."""
     opts = {OPT_PROTECT_ENABLED: True, "nvr_enabled": True, "nvr_username": "nvr", "nvr_password": "p w"}
     src = _plan(opts)[f"cuboai_protect_{A}"]
-    assert src == [f"rtsp://nvr:p%20w@127.0.0.1:8557/cuboai_combined_{A}#timeout=20"]
+    assert src == [f"rtsp://nvr:p%20w@127.0.0.1:8557/cuboai_combined_{A}?video#timeout=20"]
 
 
 def test_the_alias_uses_the_port_go2rtc_actually_bound():
@@ -79,3 +85,41 @@ def test_the_alias_never_starts_a_second_camera_session():
     """One exec per camera (#85). Kill: the alias given an exec source."""
     src = _plan({OPT_PROTECT_ENABLED: True})[f"cuboai_protect_{A}"]
     assert not any(s.startswith("exec:") for s in src)
+
+
+def test_only_selected_camera_gets_aac_with_video_passthrough():
+    streams = _plan(
+        {
+            OPT_PROTECT_ENABLED: True,
+            OPT_PROTECT_CAMERAS: [A, B],
+            OPT_PROTECT_AUDIO_CAMERAS: [B],
+            "h264_cameras": [B],
+            "nvr_enabled": True,
+            "nvr_password": "x#@",
+        }
+    )
+    local = "rtsp://cuboai:x%23%40@127.0.0.1:8557/"
+    assert streams[f"cuboai_protect_{A}"] == [f"{local}cuboai_combined_{A}?video#timeout=20"]
+    selected_stream = f"cuboai_h264_{B}"
+    assert selected_stream in streams
+    assert streams[f"cuboai_protect_{B}"] == [
+        f"ffmpeg:{selected_stream}#video=copy#audio=aac"
+        "#raw=-ar 16000 -ac 1 -b:a 64k -af arealtime=limit=0.25#timeout=20"
+    ]
+
+
+def test_gain_only_changes_the_protect_audio_stream_and_limits_boosted_peaks():
+    options = {OPT_PROTECT_ENABLED: True, OPT_PROTECT_CAMERAS: [A, B], OPT_PROTECT_AUDIO_CAMERAS: [A]}
+    for gain, filters in [
+        (0, ""),
+        (-12, "volume=-12dB,"),
+        (18, "volume=18dB,alimiter=limit=0.707946:level=0:latency=1,"),
+    ]:
+        streams = _plan({**options, OPT_PROTECT_AUDIO_GAIN: gain})
+        alias = f"cuboai_protect_{A}"
+        assert streams[alias] == [
+            f"ffmpeg:cuboai_combined_{A}#video=copy#audio=aac#raw=-ar 16000 -ac 1 -b:a 64k -af {filters}"
+            "arealtime=limit=0.25#timeout=20"
+        ]
+        assert streams[f"cuboai_protect_{B}"] == [f"rtsp://127.0.0.1:8557/cuboai_combined_{B}?video#timeout=20"]
+        assert all("volume=" not in source for name, sources in streams.items() if name != alias for source in sources)

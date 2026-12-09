@@ -201,13 +201,12 @@ def test_every_profile_carries_h264_and_rate_control():
         assert rc.find("tt:FrameRateLimit", NS).text == str(spec.fps)
 
 
-def test_the_stream_uri_is_video_only_on_the_handed_out_stream():
-    """AAC breaks Protect's stream, so v1 hands it video only. Kill: `?video`
-    dropped, or the URI built from another stream."""
-    device, spec = _device()
+@pytest.mark.parametrize("audio_enabled", [False, True])
+def test_the_stream_uri_is_stable_when_microphone_audio_changes(audio_enabled):
+    device, spec = _device(audio_enabled=audio_enabled)
     _, root = _call(device, "GetStreamUri", inner="<ProfileToken>main</ProfileToken>")
     uri = root.find(".//tt:Uri", NS).text
-    assert uri == f"rtsp://10.9.8.7:8557/{spec.stream}?video"
+    assert uri == f"rtsp://10.9.8.7:8557/{spec.stream}"
 
 
 def test_the_stream_uri_carries_rtsp_credentials_when_the_listener_needs_them():
@@ -272,8 +271,14 @@ def test_every_device_operation_answers_well_formed_xml(op):
 
 @pytest.mark.parametrize("op", sorted(onvif._MEDIA_OPS))
 def test_every_media_operation_answers_well_formed_xml(op):
-    device, _ = _device()
-    status, _root = _call(device, op)
+    device, _ = _device(audio_enabled=True)
+    inner = {
+        "GetAudioSourceConfiguration": "<ConfigurationToken>asc</ConfigurationToken>",
+        "GetAudioEncoderConfiguration": "<ConfigurationToken>aec</ConfigurationToken>",
+        "GetCompatibleAudioSourceConfigurations": "<ProfileToken>main</ProfileToken>",
+        "GetCompatibleAudioEncoderConfigurations": "<ProfileToken>main</ProfileToken>",
+    }.get(op, "")
+    status, _root = _call(device, op, inner=inner)
     assert status == 200
 
 

@@ -78,6 +78,7 @@
   },
   "options": {
     "error": {
+      "unifi_protect_audio_unexposed": "For each microphone, select the same camera in both the Home Assistant and UniFi Protect camera lists.",
       "vaapi_unavailable": "No accessible Linux GPU render devices were detected. Choose Software, or fix GPU passthrough and permissions and reopen Configure.",
       "vaapi_device_unavailable": "The selected GPU render device is no longer accessible. Reopen Configure and choose an available device or Software.",
       "rtsp_port_in_use": "This port is already in use by another service — choose a different one.",
@@ -110,6 +111,8 @@
           "rtsp_port": "RTSP port for the local camera stream",
           "notify_on_engine_restart": "Notify me when the streaming engine restarts",
           "unifi_protect_enabled": "Make cameras available to UniFi Protect (ONVIF)",
+          "unifi_protect_audio_cameras": "Include microphone audio for these Protect cameras",
+          "unifi_protect_audio_gain_db": "Protect microphone gain (dB)",
           "unifi_protect_username": "UniFi Protect username",
           "unifi_protect_password": "UniFi Protect password",
           "unifi_protect_port": "UniFi Protect (ONVIF) port of the first camera",
@@ -129,6 +132,8 @@
           "unifi_protect_password": "Type this same username and password into Protect when it asks. Protect will not add a camera without a password. If an NVR stream password is set, it must be this same username and password.",
           "unifi_protect_port": "Protect remembers each camera's port when it adds it, so ports are never changed automatically. The first camera uses this port; each further camera the next free one.",
           "unifi_protect_cameras": "Each camera appears in Protect under its name in Home Assistant. Once a camera has a port it keeps it, even if you untick it and tick it again later.",
+          "unifi_protect_audio_cameras": "Choose which of the cameras you expose to Protect should share microphone audio.",
+          "unifi_protect_audio_gain_db": "Applies to all cameras selected for Protect microphone audio. Choose 0 for the original level, a positive value to boost, or a negative value to reduce. A boost also raises background sounds and limits loud peaks.",
           "rtsp_timestamp_cameras": "Only the stream an NVR records (the nvr_rtsp_url on the camera's WebRTC Stream sensor) gets the time burned into the picture. Live view and HomeKit are unchanged. Costs a transcode on this machine per checked camera."
         }
       }
