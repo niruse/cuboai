@@ -62,8 +62,25 @@ def _history_payload(hist) -> dict:
     return out
 
 
+class _SettingsNotDue(Exception):
+    """Raised inside _fetch_local_data to step over a settings read that is not due."""
+
+
+# The settings reads run on every Nth scheduled poll (and on every refresh that
+# was asked for, see _settings_read_due).
+SETTINGS_EVERY_POLLS = 5
+
+
 def _fetch_local_data(
-    uid, account, password, camera_ip=None, fetch_extras=True, is_retry=False, history_sensors=False, history_cache=None
+    uid,
+    account,
+    password,
+    camera_ip=None,
+    fetch_extras=True,
+    is_retry=False,
+    history_sensors=False,
+    history_cache=None,
+    fetch_settings=True,
 ):
     """Synchronous function to fetch local data via TUTK.
 
@@ -73,6 +90,11 @@ def _fetch_local_data(
     the last-good reading re-aged" degradation never engages: one failed RDT
     pull meant a full unavailable gap on every history sensor (observed as
     ~50% dead air on the dashboard timelines).
+
+    fetch_settings=False leaves out the four reads of values that only change
+    when somebody changes them (night-light brightness, cry detection, cough
+    detection, lullaby volume/timer). Their keys are then absent and the
+    coordinator carries the last reading forward. See _settings_read_due.
     """
     from .utils import log_to_file
 
@@ -149,6 +171,8 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get temp_humidity: {e}")
 
                         try:
+                            if not fetch_settings:
+                                raise _SettingsNotDue
                             # Night-light brightness (percent). The camera reports it on
                             # GET_LIGHT_STYLE @24; nothing was reading it, so
                             # `local["brightness"]` was never populated at all — the
@@ -161,6 +185,8 @@ def _fetch_local_data(
                             _style = parse_light_style(_raw)
                             if _style.get("brightness") is not None:
                                 data["brightness"] = _style["brightness"]
+                        except _SettingsNotDue:
+                            pass
                         except Exception as e:
                             log_to_file(f"Failed to get light style: {e}")
 
@@ -170,9 +196,10 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_mode: {e}")
 
                         try:
-                            cry_res = client.get_cry_detect_status()
-                            data["cry_detect"] = cry_res.get("enabled")
-                            data["cry_detect_sensitivity"] = cry_res.get("sensitivity")
+                            if fetch_settings:
+                                cry_res = client.get_cry_detect_status()
+                                data["cry_detect"] = cry_res.get("enabled")
+                                data["cry_detect_sensitivity"] = cry_res.get("sensitivity")
                         except Exception as e:
                             log_to_file(f"Failed to get cry_detect: {e}")
 
@@ -189,7 +216,8 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_safety: {e}")
 
                         try:
-                            data["cough_detect"] = client.get_cough_status().get("enabled")
+                            if fetch_settings:
+                                data["cough_detect"] = client.get_cough_status().get("enabled")
                         except Exception as e:
                             log_to_file(f"Failed to get cough_detect: {e}")
 
@@ -278,6 +306,8 @@ def _fetch_local_data(
                         data["lullaby_song"] = ls.current_song_uuid
 
                         try:
+                            if not fetch_settings:
+                                raise _SettingsNotDue
                             # get_lullaby_schedule() did not exist on CuboAIClient at all,
                             # so this raised AttributeError on EVERY poll. The except below
                             # swallowed it and the old hardcoded `= 50` fallback made the
@@ -297,6 +327,8 @@ def _fetch_local_data(
                             if timer_mode is not None:
                                 data["lullaby_timer_name"] = sched.get("timer")
                                 data["lullaby_timer_minutes"] = timer_mode // 60 if timer_mode else 0
+                        except _SettingsNotDue:
+                            pass
                         except Exception as e:
                             # Do NOT invent a volume here. The previous fallback wrote a
                             # hardcoded 50, which the merge in _fetch_all then treated as
@@ -414,6 +446,10 @@ class CuboAICoordinator(DataUpdateCoordinator):
         # Bounds how many cameras talk to the LAN at once now that the poll runs
         # them concurrently (see _local_fetch). A no-op for 1-4 cameras.
         self._local_fetch_slots = asyncio.Semaphore(4)
+        # Per camera: when its last local poll started, and how many polls in a
+        # row left the settings reads out (absent = the next poll reads them).
+        self._last_local_poll: dict[str, float] = {}
+        self._settings_skipped: dict[str, int] = {}
 
         # Alert photos live outside `www` (which Home Assistant serves without
         # a login) and are handed out with signed addresses: see images.py.
@@ -567,6 +603,35 @@ class CuboAICoordinator(DataUpdateCoordinator):
         self.hass.config_entries.async_update_entry(self._entry, options=new_options)
         _LOGGER.info("Automatically discovered camera IP(s) in options: %s", applied)
 
+    def _settings_read_due(self, device_id, now=None) -> bool:
+        """Whether this poll also reads the settings that rarely change.
+
+        A poll made ~14 camera round trips one after another and took 10-11 s
+        on a Cubo Plus (#149). Four of them read values that only change when
+        somebody changes them, so they are read on the first poll, on every
+        SETTINGS_EVERY_POLLS-th scheduled poll, and on every refresh that
+        arrives early: one that starts well before a full interval has passed
+        was asked for (after a command from Home Assistant, or by the user),
+        and that is exactly when a fresh reading matters. A change made in the
+        CuboAI app shows up at the next full read.
+        """
+        import time
+
+        now = time.monotonic() if now is None else now
+        last = self._last_local_poll.get(device_id)
+        self._last_local_poll[device_id] = now
+        try:
+            interval = self.update_interval.total_seconds()
+        except (AttributeError, TypeError):
+            interval = 0
+        asked_for = last is not None and (now - last) < interval * 0.8
+        skipped = self._settings_skipped.get(device_id)
+        if skipped is None or asked_for or skipped >= SETTINGS_EVERY_POLLS - 1:
+            self._settings_skipped[device_id] = 0
+            return True
+        self._settings_skipped[device_id] = skipped + 1
+        return False
+
     async def _local_fetch(self, device_id, uid, account, password, camera_ip, fetch_extras):
         """The blocking TUTK read for one camera, bounded and timed out.
 
@@ -587,25 +652,34 @@ class CuboAICoordinator(DataUpdateCoordinator):
         """
         if not uid:
             return {}
+        fetch_settings = self._settings_read_due(device_id)
+        result = None
         async with self._local_fetch_slots:
-            return await asyncio.wait_for(
-                self.hass.async_add_executor_job(
-                    _fetch_local_data,
-                    uid,
-                    account,
-                    password,
-                    camera_ip,
-                    fetch_extras,
-                    False,
-                    self.history_sensors_enabled,
-                    self._history_caches.setdefault(device_id, {}),
-                ),
-                # The DVR history pull rides RDT and is slower than the instant
-                # GETs, so give the poll more room when it is on — otherwise a
-                # timeout would throw away every other local sensor in the same
-                # call.
-                timeout=40.0 if self.history_sensors_enabled else 20.0,
-            )
+            try:
+                result = await asyncio.wait_for(
+                    self.hass.async_add_executor_job(
+                        _fetch_local_data,
+                        uid,
+                        account,
+                        password,
+                        camera_ip,
+                        fetch_extras,
+                        False,
+                        self.history_sensors_enabled,
+                        self._history_caches.setdefault(device_id, {}),
+                        fetch_settings,
+                    ),
+                    # The DVR history pull rides RDT and is slower than the instant
+                    # GETs, so give the poll more room when it is on — otherwise a
+                    # timeout would throw away every other local sensor in the same
+                    # call.
+                    timeout=40.0 if self.history_sensors_enabled else 20.0,
+                )
+            finally:
+                # A full read that did not come back is owed again at the next poll.
+                if fetch_settings and not result:
+                    self._settings_skipped.pop(device_id, None)
+            return result
 
     async def _process_camera(self, camera, profiles_by_id, session, prev_local):
         """Fetch and assemble ONE camera's data.
