@@ -574,15 +574,8 @@ class Go2RTCManager:
                     f"ffmpeg:cuboai_combined_{dev_id}#video=h264#audio=aac#timeout=20#raw=-vf {drawtext}",
                 ]
 
-            # UniFi Protect: ONE fixed stream name for the camera Protect gets,
-            # re-reading whichever real stream the H.264 option selects. Protect's
-            # media server locks in the stream address at adoption — a reconnect,
-            # Protect's own re-adopt, even a go2rtc restart did not make it pick
-            # up a changed address (seen live), so ticking "Transcode to H.264"
-            # after adopting silently kept a Cubo 3 on HEVC. With a fixed name
-            # the address never changes; only what is behind it does, from the
-            # next reconnect on. By default an RTSP loopback shares the video
-            # without spawning a process. Microphone audio needs an FFmpeg leg.
+            # Protect caches the URL at adoption. Keep the alias stable so
+            # codec and microphone changes take effect on reconnect.
             if self._options.get(OPT_PROTECT_ENABLED) and dev_id in protect_camera_ids(self._options, self._cameras):
                 rtsp_port = getattr(self, "_rtsp_port", None) or int(self._options.get("rtsp_port", 8555))
                 userinfo = ""
@@ -594,22 +587,18 @@ class Go2RTCManager:
                         f"{quote(self._options['nvr_password'], safe='')}@"
                     )
                 target = protect_stream_target(dev_id, self._options)
-                # Protect caches its own URI. Filter the alias at the source
-                # so turning off the microphone also silences cached players.
+                # Strip audio at the source for cameras without microphone sharing.
                 source = f"rtsp://{userinfo}127.0.0.1:{rtsp_port}/{target}?video"
                 if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
-                    # go2rtc resolves the name locally. Keep RTSP credentials
-                    # out of FFmpeg's arguments and reuse the camera session.
-                    # Limit each RTP packet to one AAC frame. FFmpeg otherwise
-                    # grouped two frames at 16 kHz, making 128 ms bursts.
+                    # Reuse the camera session without putting credentials in FFmpeg arguments.
+                    # Zero mux delay prevents bursts of multiple AAC frames per packet.
                     source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 44100 -ac 1 -b:a 64k"
                     gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
                         # Cap boosted peaks at -3 dBFS without automatic makeup gain.
                         filters.append("alimiter=limit=0.707946:level=0:latency=1")
-                    # Pace the 44.1 kHz AAC encoder one 1024-sample frame at a time.
-                    # This gives live clients a fresh packet every 23.2 ms.
+                    # Pace one AAC frame (1,024 samples) at a time.
                     filters.extend(("aresample=44100", "asetnsamples=n=1024:p=0", "arealtime=limit=0.25"))
                     source += " -af " + ",".join(filters)
                 self._streams[protect_stream_name(dev_id, self._options)] = [f"{source}#timeout=20"]

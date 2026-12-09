@@ -590,9 +590,8 @@ ONVIF and pulls the video from its streaming engine, like an NVR.
   select the cameras you want to hear. Enable audio for the camera in Protect and play a new recording.
   The bridge copies the selected video and encodes its microphone as mono AAC at 44.1 kHz.
   Clearing the selection removes the audio track from that camera's Protect stream on reconnect.
-  If recordings have continuous sound but live playback stalls on a Mac, update the iPad version
-  of Protect. [Protect 3.15.0](https://community.ui.com/releases/UniFi-Protect-iOS-3-15-0/ee6db8a5-c5a9-4bbc-9a6d-71ab16e0c66a)
-  includes a fix for third-party camera stalls. Live audio was verified on 3.16.0.
+  If live audio stalls on a Mac but recordings sound fine, update Protect to
+  [3.15.0 or later](https://community.ui.com/releases/UniFi-Protect-iOS-3-15-0/ee6db8a5-c5a9-4bbc-9a6d-71ab16e0c66a).
 - **Previously adopted cameras.** A recorder that saved the old RTSP URL ending in `?video` will keep
   requesting video only. To switch that camera to the new URL, enable microphone audio in Home Assistant,
   export any recordings you want to keep, then remove the camera from Protect and adopt it again.
