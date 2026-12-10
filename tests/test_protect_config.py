@@ -13,11 +13,14 @@ from custom_components.cuboai import config_flow as cf
 from custom_components.cuboai.const import (
     DESIRED_ONVIF_PORT,
     DOMAIN,
+    OPT_PROTECT_AUDIO_CAMERAS,
+    OPT_PROTECT_AUDIO_GAIN,
     OPT_PROTECT_CAMERAS,
     OPT_PROTECT_ENABLED,
     OPT_PROTECT_PASSWORD,
     OPT_PROTECT_PORT,
     OPT_PROTECT_USERNAME,
+    PROTECT_AUDIO_GAIN_DEFAULT,
 )
 
 DEV_A, DEV_B = "CB02AAAA00000001", "CB02BBBB00000002"
@@ -63,6 +66,27 @@ async def test_configure_offers_every_protect_field_switched_off():
     assert keys[OPT_PROTECT_ENABLED].default() is False
     assert keys[OPT_PROTECT_PORT].default() == DESIRED_ONVIF_PORT == 8899
     assert keys[OPT_PROTECT_CAMERAS].default() == [DEV_A]
+    assert keys[OPT_PROTECT_AUDIO_CAMERAS].default() == []
+    assert keys[OPT_PROTECT_AUDIO_GAIN].default() == PROTECT_AUDIO_GAIN_DEFAULT == 0
+
+
+def test_protect_gain_validates_the_range_and_remembers_the_setting():
+    import voluptuous as vol
+
+    fields = cf._protect_schema({OPT_PROTECT_AUDIO_GAIN: 18}, CAMS, full=True)
+    gain = _schema_keys(fields)[OPT_PROTECT_AUDIO_GAIN]
+    assert gain.default() == 18
+    for value in (-12, 0, 18, 24):
+        assert fields[gain](str(value)) == value
+    for value in (-13, 25, "loud"):
+        with pytest.raises(vol.Invalid):
+            fields[gain](value)
+
+
+def test_options_drop_stale_microphone_defaults():
+    options = {OPT_PROTECT_CAMERAS: [DEV_A], OPT_PROTECT_AUDIO_CAMERAS: [DEV_A, DEV_B]}
+    keys = _schema_keys(cf._protect_schema(options, CAMS, full=True))
+    assert keys[OPT_PROTECT_AUDIO_CAMERAS].default() == [DEV_A]
 
 
 def test_first_run_offers_the_switch_and_credentials_only():
@@ -106,6 +130,24 @@ async def test_a_password_is_required():
     with patch("custom_components.cuboai.go2rtc._port_bindable", return_value=True):
         errors = await _errors(_hass(), _on(**{OPT_PROTECT_PASSWORD: "  "}), "entryA")
     assert errors == {OPT_PROTECT_PASSWORD: "unifi_password_required"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "configured,exposed,microphones,valid",
+    [
+        (CAMS, [DEV_A], [DEV_B], False),
+        (CAMS[:1], [DEV_A, DEV_B], [DEV_B], False),
+        (CAMS, [DEV_A, DEV_B], [DEV_B], True),
+        (CAMS, [DEV_A], [], True),
+    ],
+)
+async def test_microphones_must_be_exposed_after_this_save(configured, exposed, microphones, valid):
+    previous = {OPT_PROTECT_CAMERAS: [DEV_A]}
+    submitted = _on(**{OPT_PROTECT_CAMERAS: exposed, OPT_PROTECT_AUDIO_CAMERAS: microphones})
+    with patch("custom_components.cuboai.go2rtc._port_bindable", return_value=True):
+        errors = await _errors(_hass(), submitted, previous=previous, cameras=configured)
+    assert errors == ({} if valid else {OPT_PROTECT_AUDIO_CAMERAS: "unifi_protect_audio_unexposed"})
 
 
 @pytest.mark.asyncio
@@ -176,6 +218,7 @@ def test_every_protect_field_and_error_is_labelled_in_both_files():
         data = json.loads((root / name).read_text(encoding="utf-8"))
         options_labels = data["options"]["step"]["init"]["data"]
         assert all(options_labels.get(k, "").strip() for k in KEYS), f"{name}: options label missing"
+        assert data["options"]["error"].get("unifi_protect_audio_unexposed")
         first_run = data["config"]["step"]["config"]["data"]
         assert all(first_run.get(k) for k in (OPT_PROTECT_ENABLED, OPT_PROTECT_USERNAME, OPT_PROTECT_PASSWORD))
         for section in ("config", "options"):

@@ -161,6 +161,8 @@ Both encoders retain the same `cuboai_h264_<device_id>` stream name, so Home Ass
 |---|---|---|
 | Make cameras available to UniFi Protect (ONVIF) | off | See [UniFi Protect](#unifi-protect). |
 | Cameras to show in UniFi Protect | the first camera | Each ticked camera appears in Protect separately. |
+| Include microphone audio for these Protect cameras | none | Sends mono AAC audio with the selected camera's video. |
+| Protect microphone gain (dB) | 0 | Adjusts the level for all microphones shared with Protect, from −12 to +24 dB. Positive gain limits peaks to about −3 dBFS. |
 | UniFi Protect username / password | `cuboai` / — | What you type into Protect when it asks. A password is required. |
 | UniFi Protect (ONVIF) port of the first camera | `8899` | Each further camera takes the next free port. Ports never change once given. |
 
@@ -584,7 +586,16 @@ ONVIF and pulls the video from its streaming engine, like an NVR.
   passes to your phone or browser unconverted — if a viewer shows no picture, turn on *Transcode
   these cameras to H.264* for it (about one CPU core on a Raspberry Pi 5). Switching that option
   takes effect in Protect within about 20 seconds, without re-adding the camera.
-- **Video only** — Protect can't play the camera's audio track.
+- **Microphone audio** is off by default. In **Configure → Include microphone audio for these Protect cameras**,
+  select the cameras you want to hear. Enable audio for the camera in Protect and play a new recording.
+  The bridge copies the selected video and encodes microphone audio as mono AAC at the camera’s native 16 kHz.
+  Clearing the selection removes the audio track from that camera's Protect stream on reconnect.
+  If live audio stalls on a Mac but recordings sound fine, update Protect to
+  [3.15.0 or later](https://community.ui.com/releases/UniFi-Protect-iOS-3-15-0/ee6db8a5-c5a9-4bbc-9a6d-71ab16e0c66a).
+- **Previously adopted cameras.** A recorder that saved the old RTSP URL ending in `?video` will keep
+  requesting video only. To switch that camera to the new URL, enable microphone audio in Home Assistant,
+  export any recordings you want to keep, then remove the camera from Protect and adopt it again.
+  Subsequent toggles use the same URL. [Ubiquiti's third-party camera guide](https://help.ui.com/hc/en-us/articles/26301104828439-Third-Party-Cameras-in-UniFi-Protect)
 - **Recording** needs a hard drive in the console; without one, cameras still add and live-view.
 - **One username and password for the stream:** Protect signs in to the video stream with the
   username and password it was added with, not with the NVR stream ones. If you set an *NVR stream

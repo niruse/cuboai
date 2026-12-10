@@ -15,6 +15,8 @@ from .const import (
     OPT_H264_ENCODER,
     OPT_H264_RESOLUTION,
     OPT_NOTIFY_ON_RESTART,
+    OPT_PROTECT_AUDIO_CAMERAS,
+    OPT_PROTECT_AUDIO_GAIN,
     OPT_PROTECT_CAMERA,
     OPT_PROTECT_CAMERAS,
     OPT_PROTECT_ENABLED,
@@ -23,6 +25,9 @@ from .const import (
     OPT_PROTECT_PORTS,
     OPT_PROTECT_USERNAME,
     OPT_VAAPI_DEVICE,
+    PROTECT_AUDIO_GAIN_DEFAULT,
+    PROTECT_AUDIO_GAIN_MAX_DB,
+    PROTECT_AUDIO_GAIN_MIN_DB,
     PROTECT_USERNAME_DEFAULT,
     assign_protect_ports,
     effective_onvif_ports,
@@ -92,8 +97,13 @@ def _protect_schema(options: dict, cameras: list[dict], full: bool) -> dict:
     }
     if full and cameras:
         choices = {c["device_id"]: f"{c.get('baby_name', 'Camera')} ({c['device_id']})" for c in cameras}
-        schema[vol.Optional(OPT_PROTECT_CAMERAS, default=protect_camera_ids(options, cameras))] = cv.multi_select(
-            choices
+        exposed = protect_camera_ids(options, cameras)
+        schema[vol.Optional(OPT_PROTECT_CAMERAS, default=exposed)] = cv.multi_select(choices)
+        audio_cameras = [dev for dev in exposed if dev in (options.get(OPT_PROTECT_AUDIO_CAMERAS) or [])]
+        schema[vol.Optional(OPT_PROTECT_AUDIO_CAMERAS, default=audio_cameras)] = cv.multi_select(choices)
+        gain_db = options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT)
+        schema[vol.Optional(OPT_PROTECT_AUDIO_GAIN, default=gain_db)] = vol.All(
+            vol.Coerce(int), vol.Range(min=PROTECT_AUDIO_GAIN_MIN_DB, max=PROTECT_AUDIO_GAIN_MAX_DB)
         )
     schema[vol.Optional(OPT_PROTECT_USERNAME, default=options.get(OPT_PROTECT_USERNAME, PROTECT_USERNAME_DEFAULT))] = (
         str
@@ -146,6 +156,8 @@ async def _protect_plan(hass, previous: dict, user_input: dict, cameras: list[di
         errors[OPT_PROTECT_PASSWORD] = "unifi_password_required"
     if OPT_PROTECT_CAMERAS in user_input and not user_input[OPT_PROTECT_CAMERAS]:
         errors[OPT_PROTECT_CAMERAS] = "unifi_protect_no_camera"
+    if set(user_input.get(OPT_PROTECT_AUDIO_CAMERAS) or []) - set(protect_camera_ids(merged, cameras)):
+        errors[OPT_PROTECT_AUDIO_CAMERAS] = "unifi_protect_audio_unexposed"
     # Protect logs in to the stream with its own username and password, so an
     # NVR stream password that differs locks it out without any error (#138).
     if protect_nvr_credentials_differ(user_input):

@@ -16,7 +16,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from custom_components.cuboai import onvif_server as onvif
-from custom_components.cuboai.const import DOMAIN, OPT_PROTECT_PORT
+from custom_components.cuboai.const import DOMAIN, OPT_PROTECT_AUDIO_CAMERAS, OPT_PROTECT_PORT
 
 from .test_onvif_server import DEV, _call, _device, _digest_token, _entry, _hass, _req, _svc
 
@@ -48,6 +48,90 @@ def test_media2_is_listed_in_the_service_map():
     }
     assert xaddrs[onvif.NS_MEDIA2] == spec.media2_xaddr == "http://10.9.8.7:8899/onvif/media2_service"
     assert onvif.NS_MEDIA in xaddrs, "Media v1 must stay for clients that only speak v1"
+
+
+@pytest.mark.parametrize(
+    "namespace,prefix,codec", [(onvif.NS_MEDIA, "trt", "AAC"), (onvif.NS_MEDIA2, "tr2", "MPEG4-GENERIC")]
+)
+def test_microphone_profile_matches_rtsp_and_encoder_options(namespace, prefix, codec):
+    device, spec = _device(audio_enabled=True)
+    inner = "<Type>All</Type>" if namespace == onvif.NS_MEDIA2 else ""
+    _, root = _call(device, "GetProfiles", namespace, inner=inner)
+    profiles = root.findall(f".//{prefix}:Profiles", NS)
+    assert [p.get("token") for p in profiles] == ["main", "sub"]
+    for profile in profiles:
+        assert profile.find(".//tt:SourceToken[.='mic']", NS) is not None
+        assert profile.find(f".//tt:Encoding[.='{codec}']", NS) is not None
+    _, root = _call(device, "GetAudioEncoderConfigurations", namespace)
+    enc = root.find(f".//{prefix}:Configurations", NS)
+    assert enc.findtext("tt:SampleRate", namespaces=NS) == "16"
+    assert enc.findtext("tt:Bitrate", namespaces=NS) == "64"
+    _, root = _call(device, "GetAudioEncoderConfigurationOptions", namespace)
+    assert root.findtext(".//tt:Encoding", namespaces=NS) == codec
+    assert root.findtext(".//tt:SampleRateList/tt:Items", namespaces=NS) == "16"
+    assert root.findtext(".//tt:BitrateList/tt:Items", namespaces=NS) == "64"
+    _, root = _call(device, "GetStreamUri", namespace)
+    assert next(e.text for e in root.iter() if e.tag.endswith("}Uri")) == f"rtsp://10.9.8.7:8557/{spec.stream}"
+
+
+def test_microphone_option_reaches_the_device_spec():
+    assert _svc(_hass(), _entry({OPT_PROTECT_AUDIO_CAMERAS: [DEV]})).spec().audio_enabled
+    assert not _svc(_hass(), _entry({})).spec().audio_enabled
+
+
+@pytest.mark.parametrize("namespace,prefix", [(onvif.NS_MEDIA, "trt"), (onvif.NS_MEDIA2, "tr2")])
+def test_audio_source_options_reference_the_microphone(namespace, prefix):
+    device, _ = _device(audio_enabled=True)
+    tokens = "<ConfigurationToken>asc</ConfigurationToken><ProfileToken>main</ProfileToken>"
+    status, root = _call(device, "GetAudioSourceConfigurationOptions", namespace, inner=tokens)
+    assert status == 200
+    assert root.findtext(f".//{prefix}:Options/tt:InputTokensAvailable", namespaces=NS) == "mic"
+
+
+@pytest.mark.parametrize("namespace", [onvif.NS_MEDIA, onvif.NS_MEDIA2])
+@pytest.mark.parametrize("kind", ["Source", "Encoder"])
+def test_disabled_audio_has_empty_inventory_and_faults_for_options(namespace, kind):
+    device, _ = _device()
+    status, root = _call(device, f"GetAudio{kind}Configurations", namespace)
+    assert status == 200 and not list(root.find("s:Body", NS)[0])
+    status, root = _call(device, f"GetAudio{kind}ConfigurationOptions", namespace)
+    assert status == 500
+    assert root.findtext(".//s:Subcode/s:Value", namespaces=NS) == "ter:ActionNotSupported"
+
+
+@pytest.mark.parametrize(
+    "namespace,op,inner,enabled,detail",
+    [
+        (
+            onvif.NS_MEDIA,
+            "GetAudioSourceConfiguration",
+            "<ConfigurationToken>asc</ConfigurationToken>",
+            False,
+            "NoConfig",
+        ),
+        (onvif.NS_MEDIA, "GetAudioEncoderConfiguration", "", True, "NoConfig"),
+        (
+            onvif.NS_MEDIA,
+            "GetCompatibleAudioEncoderConfigurations",
+            "<ProfileToken>gone</ProfileToken>",
+            True,
+            "NoProfile",
+        ),
+        (
+            onvif.NS_MEDIA2,
+            "GetAudioEncoderConfigurations",
+            "<ConfigurationToken>asc</ConfigurationToken>",
+            True,
+            "NoConfig",
+        ),
+        (onvif.NS_MEDIA2, "GetAudioSourceConfigurationOptions", "<ProfileToken>gone</ProfileToken>", True, "NoProfile"),
+    ],
+)
+def test_audio_requests_fault_for_missing_configuration_or_profile(namespace, op, inner, enabled, detail):
+    device, _ = _device(audio_enabled=enabled)
+    status, root = _call(device, op, namespace, inner=inner)
+    assert status == 400
+    assert [el.text for el in root.findall(".//s:Subcode/s:Value", NS)] == ["ter:InvalidArgVal", f"ter:{detail}"]
 
 
 @pytest.mark.parametrize("encoding", ["H264", "H265"])
@@ -84,11 +168,11 @@ def test_hevc_is_advertised_as_main_profile():
     assert {p.get("Profile") for p in root.iter(f"{{{onvif.NS_MEDIA2}}}VideoEncoder")} == {"High"}
 
 
-def test_media2_stream_uri_is_the_same_video_only_stream():
-    """AAC breaks Protect's stream. Kill: `?video` dropped or another stream."""
-    device, spec = _device()
+@pytest.mark.parametrize("audio_enabled", [False, True])
+def test_media2_stream_uri_is_stable_when_audio_is_toggled(audio_enabled):
+    device, spec = _device(audio_enabled=audio_enabled)
     _, root = _call2(device, "GetStreamUri", inner="<Protocol>RTSP</Protocol><ProfileToken>main</ProfileToken>")
-    assert root.find(".//tr2:Uri", NS).text == f"rtsp://10.9.8.7:8557/{spec.stream}?video"
+    assert root.find(".//tr2:Uri", NS).text == f"rtsp://10.9.8.7:8557/{spec.stream}"
 
 
 def test_media2_snapshot_uri_is_on_the_pinned_port():
@@ -124,7 +208,7 @@ def test_media_v1_still_says_h264_for_an_hevc_camera():
 
 @pytest.mark.parametrize("op", sorted(onvif._MEDIA2_OPS))
 def test_every_media2_operation_answers_well_formed_xml(op):
-    device, _ = _device(encoding="H265")
+    device, _ = _device(encoding="H265", audio_enabled=True)
     status, _root = _call2(device, op)
     assert status == 200
 
