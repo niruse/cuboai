@@ -1,0 +1,54 @@
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_FILE: custom_components/cuboai/manifest.json
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: v
+        run: |
+          case "$VERSION_FILE" in
+            *.toml) V=$(python3 -c "import tomllib;print(tomllib.load(open('$VERSION_FILE','rb'))['project']['version'])") ;;
+            *) V=$(python3 -c "import json;print(json.load(open('$VERSION_FILE'))['version'])") ;;
+          esac
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version on ${GITHUB_REF_NAME}: $V"
+
+      - name: Release if this version has no tag yet
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          if git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
+            echo "v$V already exists, nothing to do"; exit 0
+          fi
+          python3 - "$V" > notes.md <<'EOF'
+          import re, sys, pathlib
+          v = sys.argv[1]
+          p = pathlib.Path("CHANGELOG.md")
+          text = p.read_text(encoding="utf-8") if p.exists() else ""
+          m = re.search(r"^##\s*\[?v?" + re.escape(v) + r"\]?.*?$(.*?)(?=^##\s|\Z)", text, re.S | re.M)
+          print(m.group(1).strip() if m else "")
+          EOF
+          if [ -s notes.md ]; then
+            gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md
+          else
+            gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --generate-notes
+          fi
