@@ -2,7 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2.6.73]
+## [2.6.74]
+
+### Added
+- **Microphone audio for UniFi Protect.** A camera adopted in UniFi Protect can now send its
+  microphone sound together with the video. It is off by default: turn it on per camera in the
+  integration's options, and set the gain there (-12 to +24 dB) if the sound is too quiet or too
+  loud. A camera that was adopted before this version has to be removed from Protect and adopted
+  again once for the sound to appear (export the recordings you want to keep first). Thanks to
+  @hyzhangsf (#152).
 
 ### Changed
 - **A lullaby starts sooner.** Play wrote the volume and the timer to the camera every time,
