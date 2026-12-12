@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.75]
+
+### Fixed
+- **The alert list shows the newest alerts again.** When the time window (12 hours by default)
+  held more alerts than the list shows (5 by default), the "last alert" sensor and its alert list
+  kept the oldest ones and stopped updating, while the CuboAI app went on showing new cry and
+  cough alerts. The list now always holds the newest alerts in the window. Thanks to
+  @gcracolici (#158, #159).
+
 ## [2.6.74]
 
 ### Added
