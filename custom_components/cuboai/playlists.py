@@ -28,6 +28,9 @@ _SPOTIFY_LIST = re.compile(
 _YT_LIST_ID = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', re.S)
 _UA = {"User-Agent": "Mozilla/5.0", "Accept-Language": "en"}
+_TITLE = re.compile(r"<title>(.*?)</title>")
+# A Spotify page carries its <title> in the first few KB; never read an unbounded answer.
+MAX_TITLE_PAGE = 512 * 1024
 
 
 def playlist_ref(url: str):
@@ -74,6 +77,40 @@ def canonical_url(url: str) -> str:
     if ref[0] == "spotify":
         return f"https://open.spotify.com/{ref[1]}/{ref[2]}"
     return f"https://www.youtube.com/playlist?list={ref[2]}"
+
+
+def spotify_page_url(url: str):
+    """The https://open.spotify.com/... address of a Spotify link, or None when it is not one.
+
+    The speaker reads a Spotify page for the song's title, so the address must really be
+    Spotify's: an http(s) link whose host is exactly open.spotify.com. Text that only contains
+    "spotify.com" somewhere (another host, a file address, a query string) is not a Spotify link.
+    The address is rebuilt from its path and query, so a port or a user@ part never reaches the
+    request."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or "").strip())
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or host != "open.spotify.com":
+        return None
+    return urllib.parse.urlunsplit(("https", "open.spotify.com", parts.path, parts.query, ""))
+
+
+def spotify_title(url: str, timeout: float = 5):
+    """The song title on a Spotify link's page (to search it on YouTube), or None.
+
+    None too when the link is not a Spotify address: nothing is requested then."""
+    page = spotify_page_url(url)
+    if not page:
+        return None
+    req = urllib.request.Request(page, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
+        html = resp.read(MAX_TITLE_PAGE).decode("utf-8", "replace")
+    m = _TITLE.search(html)
+    if not m:
+        return None
+    return m.group(1).split("|")[0].replace("- song and lyrics by", "").strip() or None
 
 
 def _get(url: str, timeout: float = 15) -> str:
