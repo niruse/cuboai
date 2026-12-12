@@ -45,7 +45,7 @@ jobs:
           p = pathlib.Path("CHANGELOG.md")
           text = p.read_text(encoding="utf-8") if p.exists() else ""
           m = re.search(r"^##\s*\[?v?" + re.escape(v) + r"\]?.*?$(.*?)(?=^##\s|\Z)", text, re.S | re.M)
-          print(m.group(1).strip() if m else "")
+          print(m.group(1).strip() if m else "", end="")
           EOF
           if [ -s notes.md ]; then
             gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes-file notes.md
