@@ -18,6 +18,7 @@ from .const import DOMAIN
 from .playback import playtime_expired as _playtime_expired
 from .playback import should_loop_playback as _should_loop_playback
 from .playlists import is_playlist_link as _is_playlist_link
+from .playlists import spotify_title as _spotify_title
 from .tutk.cuboai_messages import LULLABY_CATALOG
 
 _LOGGER = logging.getLogger(__name__)
@@ -505,16 +506,11 @@ class CuboAIMediaPlayer(RestoreEntity, MediaPlayerEntity):
                 # Spotify: yt-dlp can't download from Spotify, so resolve the track
                 # title and search it on YouTube instead.
                 if "spotify.com" in media_id:
+                    # Only a real open.spotify.com link is requested (spotify_title checks
+                    # the address); other text that contains "spotify.com" is never fetched.
                     try:
-                        import re
-                        import urllib.request
-
-                        req = urllib.request.Request(media_id, headers={"User-Agent": "Mozilla/5.0"})
-                        html = urllib.request.urlopen(req, timeout=5).read().decode("utf-8")
-                        title_match = re.search(r"<title>(.*?)</title>", html)
-                        if title_match:
-                            raw_title = title_match.group(1)
-                            clean_title = raw_title.split("|")[0].replace("- song and lyrics by", "").strip()
+                        clean_title = _spotify_title(media_id)
+                        if clean_title:
                             media_id = f"ytsearch1:{clean_title}"
                     except Exception:
                         pass

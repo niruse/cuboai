@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.76]
+
+### Security
+- **A Spotify song's title is read only from Spotify.** To play a Spotify song, the speaker reads
+  the song's page for its title and searches it on YouTube. Any media link that contained the
+  text `spotify.com` was treated as a Spotify link and requested as it was. Now only a link to
+  `open.spotify.com` is requested, always over https, and no more than 512 KB of the page is
+  read. Real Spotify song, album and playlist links work as before.
+
 ## [2.6.75]
 
 ### Fixed
