@@ -245,6 +245,33 @@ class TestGetNAlertsPagedAsync:
             assert len(result) == 1
             assert result[0]["device_id"] == "device-123"
 
+    @pytest.mark.asyncio
+    async def test_newest_alerts_win_when_window_has_more_than_n(self):
+        """A window with more than n alerts returns the newest n (regression of #8)."""
+        import re
+        import time
+
+        start = int(time.time()) - 2 * 60 * 60
+        older = [{"id": f"old-{i}", "device_id": "device-123", "type": "cry", "ts": start + i} for i in range(4)]
+        newer = [{"id": f"new-{i}", "device_id": "device-123", "type": "cry", "ts": start + 600 + i} for i in range(4)]
+
+        with aioresponses() as m:
+            pattern = re.compile(r"^https://api\.getcubo\.com/prod/timeline/alerts\?since=\d+$")
+            # The API returns pages oldest first, moving forward from `since`.
+            m.get(pattern, payload={"data": older})
+            m.get(pattern, payload={"data": newer})
+            m.get(pattern, payload={"data": []})
+
+            result = await async_api.get_n_alerts_paged(
+                device_id="device-123",
+                access_token="test-token",
+                user_agent="TestAgent/1.0",
+                n=3,
+                hours_back=12,
+            )
+
+            assert [a["id"] for a in result] == ["new-3", "new-2", "new-1"]
+
 
 class TestGetSubscriptionInfoAsync:
     """Test async get_subscription_info."""
