@@ -232,7 +232,8 @@ async def get_n_alerts_paged(
 ) -> list[dict]:
     """Fetch the latest N alerts for a specific device.
 
-    Walks forward in time by advancing since to max(ts)+1 per page.
+    Walks forward in time by advancing since to max(ts)+1 per page, to the end
+    of the window, then returns the newest N.
 
     Args:
         device_id: Camera device ID
@@ -291,9 +292,10 @@ async def get_n_alerts_paged(
             seen_progress = next_since > since_ts
             since_ts = next_since
             iters += 1
-
-            if len(all_alerts_for_device) >= n:
-                break
+            # No early break once n alerts are found: the API pages forward in
+            # time from `since`, so stopping here would keep the OLDEST n alerts
+            # in the window and hide every newer one (#8). Read to the end of
+            # the window (bounded by max_iters), then keep the newest n below.
 
         # Sort newest first, take N, normalize
         result = sorted(all_alerts_for_device.values(), key=lambda a: a.get("ts", 0), reverse=True)[:n]
