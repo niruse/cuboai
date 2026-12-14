@@ -89,7 +89,7 @@ def test_the_alias_never_starts_a_second_camera_session():
 
 def _expected_aac_source(stream, gain_filters=""):
     return (
-        f"ffmpeg:{stream}#video=copy#audio=aac#raw=-muxdelay 0 -ar 16000 -ac 1 -b:a 64k "
+        f"ffmpeg:{stream}#video=copy#audio=aac#raw=-muxdelay 0 -max_interleave_delta 200000 -ar 16000 -ac 1 -b:a 64k "
         f"-af {gain_filters}arealtime=limit=0.25#timeout=20"
     )
 

@@ -592,7 +592,12 @@ class Go2RTCManager:
                 if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
                     # Reuse the camera session without putting credentials in FFmpeg arguments.
                     # Zero mux delay prevents bursts of multiple AAC frames per packet.
-                    source = f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 -ar 16000 -ac 1 -b:a 64k"
+                    # Late audio can leave up to 10 s of video queued by default.
+                    # Limit the interleaved timestamp span to 200 ms (in microseconds).
+                    source = (
+                        f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 "
+                        "-max_interleave_delta 200000 -ar 16000 -ac 1 -b:a 64k"
+                    )
                     gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
