@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.77]
+
+### Fixed
+- **UniFi Protect with microphone sound no longer falls up to 10 seconds behind.** With the
+  microphone turned on for a camera, the picture in Protect could lag about 10 seconds behind
+  the camera when the sound arrived late. The video now waits for late sound for no more than
+  0.2 seconds. Streams without microphone sound are unchanged. Thanks to @hyzhangsf (#155).
+
 ## [2.6.76]
 
 ### Security
