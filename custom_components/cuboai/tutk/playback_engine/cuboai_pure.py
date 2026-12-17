@@ -2321,13 +2321,14 @@ class TUTKDirectSession:
             self._vlog(f"[connect] attempt {_attempt + 1}/{attempts}  R=0x{R:04x}  "
                        f"target {self.camera_ip}:32761")
 
-            # 1+2. discover: probe -> camera:32761 (unicast; broadcast also works),
-            #      twice back-to-back, until nO arrives.
+            # 1+2. discover: probe -> camera:32761 and camera:32760 until nO arrives.
+            #      Current firmware listens on UDP 32761; legacy firmware (e.g. 1.0.1761)
+            #      listens on UDP 32760 instead.
             nO = cam = nO_raw = None
             pend = min(deadline, time.time() + 2.5)
             while time.time() < pend and nO is None:
-                s.sendto(probe, (disc_host, 32761))
-                s.sendto(probe, (disc_host, 32761))
+                for disc_port in self._DISCOVERY_PORTS:
+                    s.sendto(probe, (disc_host, disc_port))
                 raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
                 if d is not None:
                     nO, nO_raw, cam = d, raw, addr
@@ -3277,6 +3278,7 @@ class TUTKDirectSession:
     # camera responds (~0.5-2 s, camera-bound), and sub-5 s streams work, as before S81.
     # Arming rides the type-0x0b camera-clock echo (S86, _echo_cam_clock, default ON),
     # not the IOCTL cadence, so these flags change ONLY fidelity/latency.
+    _DISCOVERY_PORTS = (32761, 32760)
     _VIDEO_START = [
         (0x00FF, b"\x00\x00"),
     ]

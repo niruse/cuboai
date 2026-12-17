@@ -412,13 +412,18 @@ def _frameinfo_codec_name(codec_id: int) -> str:
 
 def _looks_like_frameinfo(fi: bytes) -> bool:
     """Sanity-gate before stripping: codec_id is a known VIDEO codec AND a plausible width/height.
-    codec_id alone has a ~1/65536 false-positive chance of matching slice data per AU; the
-    width/height ([8:12]) range guard makes a real-slice false strip effectively impossible while
-    still passing EVERY genuine video FRAMEINFO regardless of codec (HEVC/H264/...) or resolution."""
+
+    Legacy firmware (e.g. CuboAi 1.0.1761) emits the same 24-byte TUTK FRAMEINFO trailer
+    with codec_id=0x0050 (HEVC) and keyframe flag at [2], but leaves width/height at [8:12]
+    zeroed. Accepting w==0 and h==0 only when flags [2:4] are 0x0000/0x0001 keeps false-positive
+    stripping negligible while preventing clean_gop from dropping every frame on older firmware.
+    """
     if len(fi) < _FRAMEINFO_LEN or struct.unpack_from('<H', fi, 0)[0] not in _FRAMEINFO_VIDEO_CODECS:
         return False
     w = struct.unpack_from('<H', fi, 8)[0]; h = struct.unpack_from('<H', fi, 10)[0]
-    return _FRAMEINFO_RES_MIN <= w <= _FRAMEINFO_RES_MAX and _FRAMEINFO_RES_MIN <= h <= _FRAMEINFO_RES_MAX
+    if _FRAMEINFO_RES_MIN <= w <= _FRAMEINFO_RES_MAX and _FRAMEINFO_RES_MIN <= h <= _FRAMEINFO_RES_MAX:
+        return True
+    return w == 0 and h == 0 and fi[2] in (0, 1) and fi[3] == 0
 
 def _parse_frameinfo(fi: bytes) -> dict:
     """Decode a 24-byte TUTK video FRAMEINFO trailer into its fields (offsets above)."""
@@ -2496,13 +2501,15 @@ class TUTKDirectSession:
             self._vlog(f"[connect] attempt {_attempt + 1}/{attempts}  R=0x{R:04x}  "
                        f"target {self.camera_ip}:32761")
 
-            # 1+2. discover: probe -> camera:32761 (unicast; broadcast also works),
-            #      twice back-to-back, until nO arrives.
+            # 1+2. discover: probe -> camera:32761 and camera:32760 until nO arrives.
+            #      Current firmware listens on UDP 32761; legacy firmware (e.g. 1.0.1761)
+            #      returns ICMP Port Unreachable on 32761 and listens on UDP 32760 instead.
+            #      Probing both ports preserves the 2-packet cadence with zero added latency.
             nO = cam = nO_raw = None
             pend = min(deadline, time.time() + 2.5)
             while time.time() < pend and nO is None:
-                s.sendto(probe, (disc_host, 32761))
-                s.sendto(probe, (disc_host, 32761))
+                for disc_port in self._DISCOVERY_PORTS:
+                    s.sendto(probe, (disc_host, disc_port))
                 raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
                 if d is not None:
                     nO, nO_raw, cam = d, raw, addr
@@ -3490,8 +3497,12 @@ class TUTKDirectSession:
     # frame ~5 s. FAST PATH (defer_stream_start=False): first frame as soon as the
     # camera responds (~0.5-2 s, camera-bound), and sub-5 s streams work.
     # Arming is firmware-gated either way, so the flags change ONLY fidelity/latency.
+    _DISCOVERY_PORTS = (32761, 32760)
     _VIDEO_START = [
         (0x00FF, b"\x00\x00"),
+        # Legacy firmware (e.g. 1.0.1761) only starts audio on 0x0300 and ignores 0x01FF
+        # with reserved=04 00 01 00; it requires 0x01FF with 01 00 00 00 to start video.
+        (0x01FF, bytes([0, 0, 0, 0, 1, 0, 0, 0])),
     ]
     _VIDEO_START_MID = (0x0300, bytes([0, 0, 0, 0, 4, 0, 1, 0]))
     _VIDEO_START_LATE = (0x01FF, bytes([0, 0, 0, 0, 4, 0, 1, 0]))
