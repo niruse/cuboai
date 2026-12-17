@@ -70,6 +70,32 @@ class _SettingsNotDue(Exception):
 # was asked for, see _settings_read_due).
 SETTINGS_EVERY_POLLS = 5
 
+# Per-camera UID cache of optional IOCTLs that the camera firmware does not
+# implement ("no response to IOCTL ... (session alive — not reconnecting)").
+# Older firmware (e.g. CuboAi 1.0.1761) lacks several newer IOCTLs; each miss
+# burns ~8s waiting for retries, which otherwise pushes a full poll past the
+# 20s coordinator timeout and discards all already-read sensor values.
+_UNSUPPORTED_IOCTLS: dict[str, set[str]] = {}
+_INITIAL_DISCOVERY_TIMEOUT_S = 90.0
+
+
+def _is_unsupported_ioctl_error(err: Exception) -> bool:
+    """Return True when the session stayed alive but the camera ignored the IOCTL."""
+    return "no response to IOCTL" in str(err)
+
+
+def _record_if_unsupported(unsupported: set[str], ioctl_name: str, err: Exception) -> None:
+    """Remember an unimplemented IOCTL so future polls skip it immediately."""
+    if _is_unsupported_ioctl_error(err):
+        unsupported.add(ioctl_name)
+
+
+def _local_fetch_timeout(uid: str, history_sensors_enabled: bool) -> float:
+    """Return the local poll timeout, allowing extra room on a camera's first poll."""
+    if uid not in _UNSUPPORTED_IOCTLS:
+        return _INITIAL_DISCOVERY_TIMEOUT_S
+    return 40.0 if history_sensors_enabled else 20.0
+
 
 def _fetch_local_data(
     uid,
@@ -130,6 +156,7 @@ def _fetch_local_data(
                     auto_discover_lib=False,
                 ) as sess:
                     client = CuboAIClient(sess)
+                    unsupported = _UNSUPPORTED_IOCTLS.setdefault(uid, set())
 
                     # Cleaned up experimental blocks
 
@@ -143,13 +170,16 @@ def _fetch_local_data(
                         data["ssid"] = hw.ssid
                         data["stand_type"] = hw.stand_type
                         data["camera_angle"] = hw.camera_angle
-                        try:
-                            lw = client.get_lightweight_status()
-                            data["firmware_version"] = lw.get("firmware", hw.fw_version if hw.fw_version else "Unknown")
-                        except Exception as e:
-                            log_to_file(f"Failed to get lightweight status for firmware: {e}")
-                            data["firmware_version"] = hw.fw_version if hw.fw_version else "Unknown"
-                            lw = {}
+                        lw = {}
+                        if "lightweight_status" not in unsupported:
+                            try:
+                                lw = client.get_lightweight_status()
+                            except Exception as e:
+                                _record_if_unsupported(unsupported, "lightweight_status", e)
+                                log_to_file(f"Failed to get lightweight status for firmware: {e}")
+                        data["firmware_version"] = lw.get(
+                            "firmware", hw.fw_version if hw.fw_version else "Unknown"
+                        )
 
                         try:
                             # get_temp_humidity is only the fallback for a value the
@@ -171,7 +201,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get temp_humidity: {e}")
 
                         try:
-                            if not fetch_settings:
+                            if not fetch_settings or "light_style" in unsupported:
                                 raise _SettingsNotDue
                             # Night-light brightness (percent). The camera reports it on
                             # GET_LIGHT_STYLE @24; nothing was reading it, so
@@ -188,6 +218,7 @@ def _fetch_local_data(
                         except _SettingsNotDue:
                             pass
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "light_style", e)
                             log_to_file(f"Failed to get light style: {e}")
 
                         try:
@@ -196,72 +227,82 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_mode: {e}")
 
                         try:
-                            if fetch_settings:
+                            if fetch_settings and "cry_detect" not in unsupported:
                                 cry_res = client.get_cry_detect_status()
                                 data["cry_detect"] = cry_res.get("enabled")
                                 data["cry_detect_sensitivity"] = cry_res.get("sensitivity")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "cry_detect", e)
                             log_to_file(f"Failed to get cry_detect: {e}")
 
                         try:
-                            ss_status = client.get_sleep_safety_status()
-                            data["sleep_safety"] = ss_status.get("enabled")
-                            data["baby_presence"] = ss_status.get("baby_presence_alert")
-                            # The camera distinguishes "Covered Face and Rollover" from
-                            # "Covered Face Only"; the sensor's On/Off hides that, and its
-                            # `raw_value` attribute read a key nothing ever wrote.
-                            data["sleep_safety_mode"] = ss_status.get("mode")
-                            data["sleep_safety_mode_desc"] = ss_status.get("mode_desc")
+                            if "sleep_safety" not in unsupported:
+                                ss_status = client.get_sleep_safety_status()
+                                data["sleep_safety"] = ss_status.get("enabled")
+                                data["baby_presence"] = ss_status.get("baby_presence_alert")
+                                # The camera distinguishes "Covered Face and Rollover" from
+                                # "Covered Face Only"; the sensor's On/Off hides that, and its
+                                # `raw_value` attribute read a key nothing ever wrote.
+                                data["sleep_safety_mode"] = ss_status.get("mode")
+                                data["sleep_safety_mode_desc"] = ss_status.get("mode_desc")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "sleep_safety", e)
                             log_to_file(f"Failed to get sleep_safety: {e}")
 
                         try:
-                            if fetch_settings:
+                            if fetch_settings and "cough_detect" not in unsupported:
                                 data["cough_detect"] = client.get_cough_status().get("enabled")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "cough_detect", e)
                             log_to_file(f"Failed to get cough_detect: {e}")
 
                         try:
-                            mat = client.get_mat_info()
-                            data["mat_state"] = mat.get("state")
-                            data["mat_battery"] = mat.get("battery")
-                            data["mat_bpm"] = mat.get("bpm")
+                            if "mat_info" not in unsupported:
+                                mat = client.get_mat_info()
+                                data["mat_state"] = mat.get("state")
+                                data["mat_battery"] = mat.get("battery")
+                                data["mat_bpm"] = mat.get("bpm")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "mat_info", e)
                             log_to_file(f"Failed to get mat info: {e}")
 
                         try:
-                            temp_info = client.get_smart_temp_info()
-                            data["smart_temp"] = temp_info.get("temp_c")
-                            data["smart_temp_battery"] = temp_info.get("battery")
+                            if "smart_temp_info" not in unsupported:
+                                temp_info = client.get_smart_temp_info()
+                                data["smart_temp"] = temp_info.get("temp_c")
+                                data["smart_temp_battery"] = temp_info.get("battery")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "smart_temp_info", e)
                             log_to_file(f"Failed to get smart temp info: {e}")
 
                         try:
-                            stats = client.get_session_stats()
-                            mode = stats.get("mode")
-                            if mode:
-                                data["connection_mode"] = mode
-                            else:
-                                # The IOCTL answered but its body carried no parseable JSON,
-                                # so there is no mode in it. Leave the key UNSET so the merge
-                                # in _fetch_all carries the last known mode forward — exactly
-                                # what the except branch below already relies on.
-                                #
-                                # Writing None here instead dropped the Connection Mode sensor
-                                # to `unknown` for one poll and back again. Measured on a live
-                                # camera over 12h: 200 flaps, each lasting a median of 64.6s
-                                # (one poll interval), for a value that never actually changed
-                                # from "lan". "Unknown" is never true here anyway — this GET
-                                # only returns at all because the local session is up.
-                                log_to_file(
-                                    "[CuboAICoordinator] session stats carried no mode "
-                                    f"(raw_len={stats.get('raw_len')}); keeping the last known value"
-                                )
+                            if "session_stats" not in unsupported:
+                                stats = client.get_session_stats()
+                                mode = stats.get("mode")
+                                if mode:
+                                    data["connection_mode"] = mode
+                                else:
+                                    # The IOCTL answered but its body carried no parseable JSON,
+                                    # so there is no mode in it. Leave the key UNSET so the merge
+                                    # in _fetch_all carries the last known mode forward — exactly
+                                    # what the except branch below already relies on.
+                                    #
+                                    # Writing None here instead dropped the Connection Mode sensor
+                                    # to `unknown` for one poll and back again. Measured on a live
+                                    # camera over 12h: 200 flaps, each lasting a median of 64.6s
+                                    # (one poll interval), for a value that never actually changed
+                                    # from "lan". "Unknown" is never true here anyway — this GET
+                                    # only returns at all because the local session is up.
+                                    log_to_file(
+                                        "[CuboAICoordinator] session stats carried no mode "
+                                        f"(raw_len={stats.get('raw_len')}); keeping the last known value"
+                                    )
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "session_stats", e)
                             log_to_file(f"Failed to get session stats: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and "wifi" not in unsupported:
                                 wifi = client.get_wifi()
                                 data["wifi_ip"] = wifi.get("ip")
                                 data["wifi_mac"] = wifi.get("mac")
@@ -269,30 +310,35 @@ def _fetch_local_data(
                                 data["wifi_noise"] = wifi.get("noise")
                                 data["wifi_channel"] = wifi.get("channel")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "wifi", e)
                             log_to_file(f"Failed to get wifi info: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and "hw_policy" not in unsupported:
                                 policy = client.get_hw_policy()
                                 data["temp_alert_high"] = policy.get("temp_high_c")
                                 data["temp_alert_low"] = policy.get("temp_low_c")
                                 data["humi_alert_high"] = policy.get("humi_high_pct")
                                 data["humi_alert_low"] = policy.get("humi_low_pct")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "hw_policy", e)
                             log_to_file(f"Failed to get hw policy: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and "smart_temp_config" not in unsupported:
                                 st_cfg = client.get_smart_temp_config()
                                 data["fever_alert_high"] = st_cfg.get("high_temp_c")
                                 data["fever_alert_low"] = st_cfg.get("low_temp_c")
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "smart_temp_config", e)
                             log_to_file(f"Failed to get smart temp config: {e}")
 
                         try:
-                            users = client.get_connected_users()
-                            data["connected_users"] = users.get("count", 0)
+                            if "connected_users" not in unsupported:
+                                users = client.get_connected_users()
+                                data["connected_users"] = users.get("count", 0)
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "connected_users", e)
                             log_to_file(f"Failed to get connected users: {e}")
 
                     except Exception as e:
@@ -301,12 +347,17 @@ def _fetch_local_data(
                         log_to_file(f"Failed to get hw control: {e}\n{traceback.format_exc()}")
 
                     try:
-                        ls = client.get_lullaby_status()
-                        data["lullaby_playing"] = ls.is_playing
-                        data["lullaby_song"] = ls.current_song_uuid
+                        if "lullaby_status" not in unsupported:
+                            ls = client.get_lullaby_status()
+                            data["lullaby_playing"] = ls.is_playing
+                            data["lullaby_song"] = ls.current_song_uuid
 
                         try:
-                            if not fetch_settings:
+                            if (
+                                not fetch_settings
+                                or "lullaby_schedule" in unsupported
+                                or "lullaby_status" in unsupported
+                            ):
                                 raise _SettingsNotDue
                             # get_lullaby_schedule() did not exist on CuboAIClient at all,
                             # so this raised AttributeError on EVERY poll. The except below
@@ -330,6 +381,7 @@ def _fetch_local_data(
                         except _SettingsNotDue:
                             pass
                         except Exception as e:
+                            _record_if_unsupported(unsupported, "lullaby_schedule", e)
                             # Do NOT invent a volume here. The previous fallback wrote a
                             # hardcoded 50, which the merge in _fetch_all then treated as
                             # a real reading and carried forward — so a failed schedule
@@ -340,6 +392,7 @@ def _fetch_local_data(
                     except Exception as e:
                         import traceback
 
+                        _record_if_unsupported(unsupported, "lullaby_status", e)
                         log_to_file(f"Failed to get lullaby status: {e}\n{traceback.format_exc()}")
 
                     # The camera's own DVR history (s_log): baby-present, noise,
@@ -673,7 +726,7 @@ class CuboAICoordinator(DataUpdateCoordinator):
                     # GETs, so give the poll more room when it is on — otherwise a
                     # timeout would throw away every other local sensor in the same
                     # call.
-                    timeout=40.0 if self.history_sensors_enabled else 20.0,
+                    timeout=_local_fetch_timeout(uid, self.history_sensors_enabled),
                 )
             finally:
                 # A full read that did not come back is owed again at the next poll.
