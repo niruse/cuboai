@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 import aiofiles.os
@@ -69,6 +70,113 @@ class _SettingsNotDue(Exception):
 # The settings reads run on every Nth scheduled poll (and on every refresh that
 # was asked for, see _settings_read_due).
 SETTINGS_EVERY_POLLS = 5
+
+# Per-camera UID tracking of optional IOCTLs that the camera firmware leaves
+# unanswered while keeping the session alive ("no response to IOCTL ...").
+# Older firmware (e.g. CuboAi 1.0.1761) lacks several newer IOCTLs; each miss
+# waits ~8 s, which otherwise pushes a full poll past the 20 s coordinator
+# timeout and discards all already-read sensor values.
+#
+# To prevent a single slow reply on a busy 3.x camera from silencing an entity
+# until restart, an IOCTL is only skipped after UNSUPPORTED_IOCTL_THRESHOLD
+# consecutive unanswered polls, resets immediately on any answer, and is
+# re-probed after UNSUPPORTED_IOCTL_REPROBE_SECONDS so firmware updates or
+# transient mis-marks heal on their own.
+UNSUPPORTED_IOCTL_THRESHOLD = 3
+UNSUPPORTED_IOCTL_REPROBE_SECONDS = 6 * 3600.0
+_INITIAL_DISCOVERY_TIMEOUT_S = 90.0
+
+# uid -> ioctl_name -> consecutive unanswered count (cleared on any answer)
+_IOCTL_MISS_COUNTS: dict[str, dict[str, int]] = {}
+# uid -> ioctl_name -> monotonic timestamp when marked unsupported
+_UNSUPPORTED_IOCTLS: dict[str, dict[str, float]] = {}
+# uid -> how many discovery-budget polls have been attempted (recorded before
+# each poll runs so an offline camera only ever gets the long timeout once)
+_DISCOVERY_POLL_ATTEMPTS: dict[str, int] = {}
+
+
+def _is_unsupported_ioctl_error(err: Exception) -> bool:
+    """Return True when the session stayed alive but the camera ignored the IOCTL."""
+    return "no response to IOCTL" in str(err)
+
+
+def _should_skip_ioctl(uid: str, ioctl_name: str, now: float | None = None) -> bool:
+    """Return True if `ioctl_name` is currently marked unsupported for `uid`.
+
+    Once UNSUPPORTED_IOCTL_REPROBE_SECONDS has elapsed, the mark expires so the
+    next poll re-probes the IOCTL (healing after a firmware update or false mark).
+    """
+    marked = _UNSUPPORTED_IOCTLS.get(uid)
+    if not marked or ioctl_name not in marked:
+        return False
+    now = time.monotonic() if now is None else now
+    if now - marked[ioctl_name] >= UNSUPPORTED_IOCTL_REPROBE_SECONDS:
+        marked.pop(ioctl_name, None)
+        # Keep the count one miss below the threshold so a still-unsupported
+        # IOCTL refreshes its cooldown on a single unanswered re-probe while a
+        # successful answer resets it to 0.
+        _IOCTL_MISS_COUNTS.setdefault(uid, {})[ioctl_name] = UNSUPPORTED_IOCTL_THRESHOLD - 1
+        return False
+    return True
+
+
+def _record_ioctl_success(uid: str, ioctl_name: str) -> None:
+    """Clear any consecutive miss count or unsupported mark once an IOCTL answers."""
+    if uid in _IOCTL_MISS_COUNTS:
+        _IOCTL_MISS_COUNTS[uid].pop(ioctl_name, None)
+    if uid in _UNSUPPORTED_IOCTLS:
+        _UNSUPPORTED_IOCTLS[uid].pop(ioctl_name, None)
+
+
+def _record_ioctl_failure(uid: str, ioctl_name: str, err: Exception, now: float | None = None) -> None:
+    """Increment the unanswered miss count and mark unsupported at threshold."""
+    if not _is_unsupported_ioctl_error(err):
+        return
+    counts = _IOCTL_MISS_COUNTS.setdefault(uid, {})
+    count = counts.get(ioctl_name, 0) + 1
+    counts[ioctl_name] = count
+    if count >= UNSUPPORTED_IOCTL_THRESHOLD:
+        marked = _UNSUPPORTED_IOCTLS.setdefault(uid, {})
+        newly_marked = ioctl_name not in marked
+        marked[ioctl_name] = time.monotonic() if now is None else now
+        if newly_marked:
+            hours = int(UNSUPPORTED_IOCTL_REPROBE_SECONDS // 3600)
+            _LOGGER.debug(
+                "CuboAI %s: marking IOCTL %s unsupported after %d unanswered polls (re-probing in %dh)",
+                uid,
+                ioctl_name,
+                count,
+                hours,
+            )
+            log_to_file(
+                f"Marking IOCTL {ioctl_name} unsupported for {uid} after {count} unanswered polls "
+                f"(re-probing in {hours}h)"
+            )
+
+
+def _has_pending_ioctl_probes(uid: str) -> bool:
+    """Return True if a connected camera is mid-way through counting unanswered IOCTLs."""
+    counts = _IOCTL_MISS_COUNTS.get(uid)
+    if not counts:
+        return False
+    return any(0 < count < UNSUPPORTED_IOCTL_THRESHOLD for count in counts.values())
+
+
+def _consume_local_fetch_timeout(uid: str, history_sensors_enabled: bool) -> float:
+    """Return the local poll timeout, granting the discovery budget only while needed.
+
+    - Recorded before the poll runs so an offline or unreachable camera (which
+      has no live-session IOCTL misses) gets the 90 s timeout strictly once.
+    - A reachable legacy camera that already recorded live-session unanswered
+      IOCTLs (0 < miss_count < UNSUPPORTED_IOCTL_THRESHOLD) keeps the discovery
+      budget for up to UNSUPPORTED_IOCTL_THRESHOLD polls so polls 2..N don't
+      time out and blank sensors to `unknown` before the unsupported marks land.
+    """
+    attempts = _DISCOVERY_POLL_ATTEMPTS.get(uid, 0)
+    if attempts == 0 or (attempts < UNSUPPORTED_IOCTL_THRESHOLD and _has_pending_ioctl_probes(uid)):
+        _DISCOVERY_POLL_ATTEMPTS[uid] = attempts + 1
+        return _INITIAL_DISCOVERY_TIMEOUT_S
+    return 40.0 if history_sensors_enabled else 20.0
 
 
 def _fetch_local_data(
@@ -143,13 +251,15 @@ def _fetch_local_data(
                         data["ssid"] = hw.ssid
                         data["stand_type"] = hw.stand_type
                         data["camera_angle"] = hw.camera_angle
-                        try:
-                            lw = client.get_lightweight_status()
-                            data["firmware_version"] = lw.get("firmware", hw.fw_version if hw.fw_version else "Unknown")
-                        except Exception as e:
-                            log_to_file(f"Failed to get lightweight status for firmware: {e}")
-                            data["firmware_version"] = hw.fw_version if hw.fw_version else "Unknown"
-                            lw = {}
+                        lw = {}
+                        if not _should_skip_ioctl(uid, "lightweight_status"):
+                            try:
+                                lw = client.get_lightweight_status()
+                                _record_ioctl_success(uid, "lightweight_status")
+                            except Exception as e:
+                                _record_ioctl_failure(uid, "lightweight_status", e)
+                                log_to_file(f"Failed to get lightweight status for firmware: {e}")
+                        data["firmware_version"] = lw.get("firmware", hw.fw_version if hw.fw_version else "Unknown")
 
                         try:
                             # get_temp_humidity is only the fallback for a value the
@@ -171,7 +281,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get temp_humidity: {e}")
 
                         try:
-                            if not fetch_settings:
+                            if not fetch_settings or _should_skip_ioctl(uid, "light_style"):
                                 raise _SettingsNotDue
                             # Night-light brightness (percent). The camera reports it on
                             # GET_LIGHT_STYLE @24; nothing was reading it, so
@@ -182,12 +292,14 @@ def _fetch_local_data(
                             from .tutk.cuboai_messages import build_get_light_style, parse_light_style
 
                             _rt, _raw = sess.ioctl(*build_get_light_style())
+                            _record_ioctl_success(uid, "light_style")
                             _style = parse_light_style(_raw)
                             if _style.get("brightness") is not None:
                                 data["brightness"] = _style["brightness"]
                         except _SettingsNotDue:
                             pass
                         except Exception as e:
+                            _record_ioctl_failure(uid, "light_style", e)
                             log_to_file(f"Failed to get light style: {e}")
 
                         try:
@@ -196,103 +308,128 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_mode: {e}")
 
                         try:
-                            if fetch_settings:
+                            if fetch_settings and not _should_skip_ioctl(uid, "cry_detect"):
                                 cry_res = client.get_cry_detect_status()
+                                _record_ioctl_success(uid, "cry_detect")
                                 data["cry_detect"] = cry_res.get("enabled")
                                 data["cry_detect_sensitivity"] = cry_res.get("sensitivity")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "cry_detect", e)
                             log_to_file(f"Failed to get cry_detect: {e}")
 
                         try:
-                            ss_status = client.get_sleep_safety_status()
-                            data["sleep_safety"] = ss_status.get("enabled")
-                            data["baby_presence"] = ss_status.get("baby_presence_alert")
-                            # The camera distinguishes "Covered Face and Rollover" from
-                            # "Covered Face Only"; the sensor's On/Off hides that, and its
-                            # `raw_value` attribute read a key nothing ever wrote.
-                            data["sleep_safety_mode"] = ss_status.get("mode")
-                            data["sleep_safety_mode_desc"] = ss_status.get("mode_desc")
+                            if not _should_skip_ioctl(uid, "sleep_safety"):
+                                ss_status = client.get_sleep_safety_status()
+                                _record_ioctl_success(uid, "sleep_safety")
+                                data["sleep_safety"] = ss_status.get("enabled")
+                                data["baby_presence"] = ss_status.get("baby_presence_alert")
+                                # The camera distinguishes "Covered Face and Rollover" from
+                                # "Covered Face Only"; the sensor's On/Off hides that, and its
+                                # `raw_value` attribute read a key nothing ever wrote.
+                                data["sleep_safety_mode"] = ss_status.get("mode")
+                                data["sleep_safety_mode_desc"] = ss_status.get("mode_desc")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "sleep_safety", e)
                             log_to_file(f"Failed to get sleep_safety: {e}")
 
                         try:
-                            if fetch_settings:
+                            if fetch_settings and not _should_skip_ioctl(uid, "cough_detect"):
                                 data["cough_detect"] = client.get_cough_status().get("enabled")
+                                _record_ioctl_success(uid, "cough_detect")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "cough_detect", e)
                             log_to_file(f"Failed to get cough_detect: {e}")
 
                         try:
-                            mat = client.get_mat_info()
-                            data["mat_state"] = mat.get("state")
-                            data["mat_battery"] = mat.get("battery")
-                            data["mat_bpm"] = mat.get("bpm")
+                            if not _should_skip_ioctl(uid, "mat_info"):
+                                mat = client.get_mat_info()
+                                _record_ioctl_success(uid, "mat_info")
+                                data["mat_state"] = mat.get("state")
+                                data["mat_battery"] = mat.get("battery")
+                                data["mat_bpm"] = mat.get("bpm")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "mat_info", e)
                             log_to_file(f"Failed to get mat info: {e}")
 
                         try:
-                            temp_info = client.get_smart_temp_info()
-                            data["smart_temp"] = temp_info.get("temp_c")
-                            data["smart_temp_battery"] = temp_info.get("battery")
+                            if not _should_skip_ioctl(uid, "smart_temp_info"):
+                                temp_info = client.get_smart_temp_info()
+                                _record_ioctl_success(uid, "smart_temp_info")
+                                data["smart_temp"] = temp_info.get("temp_c")
+                                data["smart_temp_battery"] = temp_info.get("battery")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "smart_temp_info", e)
                             log_to_file(f"Failed to get smart temp info: {e}")
 
                         try:
-                            stats = client.get_session_stats()
-                            mode = stats.get("mode")
-                            if mode:
-                                data["connection_mode"] = mode
-                            else:
-                                # The IOCTL answered but its body carried no parseable JSON,
-                                # so there is no mode in it. Leave the key UNSET so the merge
-                                # in _fetch_all carries the last known mode forward — exactly
-                                # what the except branch below already relies on.
-                                #
-                                # Writing None here instead dropped the Connection Mode sensor
-                                # to `unknown` for one poll and back again. Measured on a live
-                                # camera over 12h: 200 flaps, each lasting a median of 64.6s
-                                # (one poll interval), for a value that never actually changed
-                                # from "lan". "Unknown" is never true here anyway — this GET
-                                # only returns at all because the local session is up.
-                                log_to_file(
-                                    "[CuboAICoordinator] session stats carried no mode "
-                                    f"(raw_len={stats.get('raw_len')}); keeping the last known value"
-                                )
+                            if not _should_skip_ioctl(uid, "session_stats"):
+                                stats = client.get_session_stats()
+                                _record_ioctl_success(uid, "session_stats")
+                                mode = stats.get("mode")
+                                if mode:
+                                    data["connection_mode"] = mode
+                                else:
+                                    # The IOCTL answered but its body carried no parseable JSON,
+                                    # so there is no mode in it. Leave the key UNSET so the merge
+                                    # in _fetch_all carries the last known mode forward — exactly
+                                    # what the except branch below already relies on.
+                                    #
+                                    # Writing None here instead dropped the Connection Mode sensor
+                                    # to `unknown` for one poll and back again. Measured on a live
+                                    # camera over 12h: 200 flaps, each lasting a median of 64.6s
+                                    # (one poll interval), for a value that never actually changed
+                                    # from "lan". "Unknown" is never true here anyway — this GET
+                                    # only returns at all because the local session is up.
+                                    log_to_file(
+                                        "[CuboAICoordinator] session stats carried no mode "
+                                        f"(raw_len={stats.get('raw_len')}); keeping the last known value"
+                                    )
                         except Exception as e:
+                            _record_ioctl_failure(uid, "session_stats", e)
                             log_to_file(f"Failed to get session stats: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and not _should_skip_ioctl(uid, "wifi"):
                                 wifi = client.get_wifi()
+                                _record_ioctl_success(uid, "wifi")
                                 data["wifi_ip"] = wifi.get("ip")
                                 data["wifi_mac"] = wifi.get("mac")
                                 data["wifi_rssi"] = wifi.get("strength")
                                 data["wifi_noise"] = wifi.get("noise")
                                 data["wifi_channel"] = wifi.get("channel")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "wifi", e)
                             log_to_file(f"Failed to get wifi info: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and not _should_skip_ioctl(uid, "hw_policy"):
                                 policy = client.get_hw_policy()
+                                _record_ioctl_success(uid, "hw_policy")
                                 data["temp_alert_high"] = policy.get("temp_high_c")
                                 data["temp_alert_low"] = policy.get("temp_low_c")
                                 data["humi_alert_high"] = policy.get("humi_high_pct")
                                 data["humi_alert_low"] = policy.get("humi_low_pct")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "hw_policy", e)
                             log_to_file(f"Failed to get hw policy: {e}")
 
                         try:
-                            if fetch_extras:
+                            if fetch_extras and not _should_skip_ioctl(uid, "smart_temp_config"):
                                 st_cfg = client.get_smart_temp_config()
+                                _record_ioctl_success(uid, "smart_temp_config")
                                 data["fever_alert_high"] = st_cfg.get("high_temp_c")
                                 data["fever_alert_low"] = st_cfg.get("low_temp_c")
                         except Exception as e:
+                            _record_ioctl_failure(uid, "smart_temp_config", e)
                             log_to_file(f"Failed to get smart temp config: {e}")
 
                         try:
-                            users = client.get_connected_users()
-                            data["connected_users"] = users.get("count", 0)
+                            if not _should_skip_ioctl(uid, "connected_users"):
+                                users = client.get_connected_users()
+                                _record_ioctl_success(uid, "connected_users")
+                                data["connected_users"] = users.get("count", 0)
                         except Exception as e:
+                            _record_ioctl_failure(uid, "connected_users", e)
                             log_to_file(f"Failed to get connected users: {e}")
 
                     except Exception as e:
@@ -301,12 +438,19 @@ def _fetch_local_data(
                         log_to_file(f"Failed to get hw control: {e}\n{traceback.format_exc()}")
 
                     try:
-                        ls = client.get_lullaby_status()
-                        data["lullaby_playing"] = ls.is_playing
-                        data["lullaby_song"] = ls.current_song_uuid
+                        lullaby_status_skipped = _should_skip_ioctl(uid, "lullaby_status")
+                        if not lullaby_status_skipped:
+                            ls = client.get_lullaby_status()
+                            _record_ioctl_success(uid, "lullaby_status")
+                            data["lullaby_playing"] = ls.is_playing
+                            data["lullaby_song"] = ls.current_song_uuid
 
                         try:
-                            if not fetch_settings:
+                            if (
+                                not fetch_settings
+                                or lullaby_status_skipped
+                                or _should_skip_ioctl(uid, "lullaby_schedule")
+                            ):
                                 raise _SettingsNotDue
                             # get_lullaby_schedule() did not exist on CuboAIClient at all,
                             # so this raised AttributeError on EVERY poll. The except below
@@ -314,6 +458,7 @@ def _fetch_local_data(
                             # result look like a real reading — the lullaby volume Home
                             # Assistant showed was never once the camera's.
                             sched = client.get_lullaby_schedule()
+                            _record_ioctl_success(uid, "lullaby_schedule")
                             vol = sched.get("volume")
                             if vol is not None:
                                 data["lullaby_volume"] = vol
@@ -330,6 +475,7 @@ def _fetch_local_data(
                         except _SettingsNotDue:
                             pass
                         except Exception as e:
+                            _record_ioctl_failure(uid, "lullaby_schedule", e)
                             # Do NOT invent a volume here. The previous fallback wrote a
                             # hardcoded 50, which the merge in _fetch_all then treated as
                             # a real reading and carried forward — so a failed schedule
@@ -340,6 +486,7 @@ def _fetch_local_data(
                     except Exception as e:
                         import traceback
 
+                        _record_ioctl_failure(uid, "lullaby_status", e)
                         log_to_file(f"Failed to get lullaby status: {e}\n{traceback.format_exc()}")
 
                     # The camera's own DVR history (s_log): baby-present, noise,
@@ -673,7 +820,7 @@ class CuboAICoordinator(DataUpdateCoordinator):
                     # GETs, so give the poll more room when it is on — otherwise a
                     # timeout would throw away every other local sensor in the same
                     # call.
-                    timeout=40.0 if self.history_sensors_enabled else 20.0,
+                    timeout=_consume_local_fetch_timeout(uid, self.history_sensors_enabled),
                 )
             finally:
                 # A full read that did not come back is owed again at the next poll.
