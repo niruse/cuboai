@@ -19,7 +19,7 @@ _UNANSWERED = RuntimeError(
 def _clear_uid(uid: str) -> None:
     coordinator._IOCTL_MISS_COUNTS.pop(uid, None)
     coordinator._UNSUPPORTED_IOCTLS.pop(uid, None)
-    coordinator._FIRST_POLL_ATTEMPTED.discard(uid)
+    coordinator._DISCOVERY_POLL_ATTEMPTS.pop(uid, None)
 
 
 class TestUnsupportedIoctlCache:
@@ -116,8 +116,22 @@ class TestUnsupportedIoctlCache:
         try:
             # First poll attempt gets the long timeout
             assert coordinator._consume_local_fetch_timeout(uid, False) == coordinator._INITIAL_DISCOVERY_TIMEOUT_S
-            # Even without any session opening or IOCTL cache entry, subsequent polls get the normal timeout
-            assert uid not in coordinator._UNSUPPORTED_IOCTLS
+            # Offline camera records no live IOCTL misses, so subsequent polls immediately get normal timeout
+            assert uid not in coordinator._IOCTL_MISS_COUNTS
+            assert coordinator._consume_local_fetch_timeout(uid, False) == 20.0
+            assert coordinator._consume_local_fetch_timeout(uid, True) == 40.0
+        finally:
+            _clear_uid(uid)
+
+    def test_connected_legacy_camera_keeps_discovery_timeout_until_threshold_then_drops(self):
+        uid = "TEST_UID_LEGACY_DISCOVERY"
+        _clear_uid(uid)
+        try:
+            # Poll 1..3: camera connects and records unanswered IOCTLs up to threshold
+            for i in range(coordinator.UNSUPPORTED_IOCTL_THRESHOLD):
+                assert coordinator._consume_local_fetch_timeout(uid, False) == coordinator._INITIAL_DISCOVERY_TIMEOUT_S
+                coordinator._record_ioctl_failure(uid, "mat_info", _UNANSWERED, now=100.0 + i)
+            # Poll 4+: threshold reached (and attempt cap hit) -> normal timeout
             assert coordinator._consume_local_fetch_timeout(uid, False) == 20.0
             assert coordinator._consume_local_fetch_timeout(uid, True) == 40.0
         finally:

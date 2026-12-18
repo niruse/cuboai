@@ -90,8 +90,9 @@ _INITIAL_DISCOVERY_TIMEOUT_S = 90.0
 _IOCTL_MISS_COUNTS: dict[str, dict[str, int]] = {}
 # uid -> ioctl_name -> monotonic timestamp when marked unsupported
 _UNSUPPORTED_IOCTLS: dict[str, dict[str, float]] = {}
-# UIDs that have already attempted their one-time initial discovery poll
-_FIRST_POLL_ATTEMPTED: set[str] = set()
+# uid -> how many discovery-budget polls have been attempted (recorded before
+# each poll runs so an offline camera only ever gets the long timeout once)
+_DISCOVERY_POLL_ATTEMPTS: dict[str, int] = {}
 
 
 def _is_unsupported_ioctl_error(err: Exception) -> bool:
@@ -153,14 +154,27 @@ def _record_ioctl_failure(uid: str, ioctl_name: str, err: Exception, now: float 
             )
 
 
-def _consume_local_fetch_timeout(uid: str, history_sensors_enabled: bool) -> float:
-    """Return the local poll timeout, granting the long discovery budget once per UID.
+def _has_pending_ioctl_probes(uid: str) -> bool:
+    """Return True if a connected camera is mid-way through counting unanswered IOCTLs."""
+    counts = _IOCTL_MISS_COUNTS.get(uid)
+    if not counts:
+        return False
+    return any(0 < count < UNSUPPORTED_IOCTL_THRESHOLD for count in counts.values())
 
-    Recorded before the poll runs (whether the camera connects or not) so an
-    offline or unreachable camera never gets stuck waiting 90 s on every poll.
+
+def _consume_local_fetch_timeout(uid: str, history_sensors_enabled: bool) -> float:
+    """Return the local poll timeout, granting the discovery budget only while needed.
+
+    - Recorded before the poll runs so an offline or unreachable camera (which
+      has no live-session IOCTL misses) gets the 90 s timeout strictly once.
+    - A reachable legacy camera that already recorded live-session unanswered
+      IOCTLs (0 < miss_count < UNSUPPORTED_IOCTL_THRESHOLD) keeps the discovery
+      budget for up to UNSUPPORTED_IOCTL_THRESHOLD polls so polls 2..N don't
+      time out and blank sensors to `unknown` before the unsupported marks land.
     """
-    if uid not in _FIRST_POLL_ATTEMPTED:
-        _FIRST_POLL_ATTEMPTED.add(uid)
+    attempts = _DISCOVERY_POLL_ATTEMPTS.get(uid, 0)
+    if attempts == 0 or (attempts < UNSUPPORTED_IOCTL_THRESHOLD and _has_pending_ioctl_probes(uid)):
+        _DISCOVERY_POLL_ATTEMPTS[uid] = attempts + 1
         return _INITIAL_DISCOVERY_TIMEOUT_S
     return 40.0 if history_sensors_enabled else 20.0
 
