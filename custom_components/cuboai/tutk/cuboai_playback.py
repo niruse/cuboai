@@ -1535,7 +1535,7 @@ class PlaybackSession:
         the live fragment state first so the reader re-syncs to the (advanced) channel-0 frag-seq."""
         inner = self.inner
         self._reset_live_frag_state()
-        start = list(inner._VIDEO_START) + [inner._VIDEO_START_MID, inner._VIDEO_START_LATE]
+        start = list(inner._VIDEO_START) + [inner._VIDEO_START_MID, inner._video_start_late()]
         for io_type, pl in start:
             self._send_ioctl(io_type, pl); time.sleep(0.02)
         self._live_stopped = False
