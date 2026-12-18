@@ -2079,6 +2079,7 @@ class TUTKDirectSession:
         self._sock = None
         self._R = None
         self._cam = None
+        self._discovery_port = None  # UDP port that answered LAN-search (32761 or legacy 32760)
         self._seq = 0            # outbound packet counter [6:8] (bumps on every send)
         self._relseq = 0         # OUR reliable-frame seq [32:34] (+1 per reliable frame: DATA+ACK)
         self._frmno = 0          # IOCtrl FrmNo [46:48]==[56:58] on DATA (== __getIOCtrlFrmNo)
@@ -2501,18 +2502,22 @@ class TUTKDirectSession:
             self._vlog(f"[connect] attempt {_attempt + 1}/{attempts}  R=0x{R:04x}  "
                        f"target {self.camera_ip}:32761")
 
-            # 1+2. discover: probe -> camera:32761 and camera:32760 until nO arrives.
-            #      Current firmware listens on UDP 32761; legacy firmware (e.g. 1.0.1761)
-            #      returns ICMP Port Unreachable on 32761 and listens on UDP 32760 instead.
-            #      Probing both ports preserves the 2-packet cadence with zero added latency.
+            # 1+2. discover: send two probes to UDP 32761 first (unchanged for
+            #      current 3.x firmware). Only if 32761 does not answer, try two
+            #      probes to legacy UDP 32760 (e.g. firmware 1.0.1761). Recording
+            #      which port answered lets us gate legacy-only quirks cleanly.
             nO = cam = nO_raw = None
+            self._discovery_port = None
             pend = min(deadline, time.time() + 2.5)
             while time.time() < pend and nO is None:
                 for disc_port in self._DISCOVERY_PORTS:
                     s.sendto(probe, (disc_host, disc_port))
-                raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
-                if d is not None:
-                    nO, nO_raw, cam = d, raw, addr
+                    s.sendto(probe, (disc_host, disc_port))
+                    raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
+                    if d is not None:
+                        nO, nO_raw, cam = d, raw, addr
+                        self._discovery_port = disc_port
+                        break
             if nO is None:
                 s.close()
                 self._sock = None   # M2: never leave a closed fd in _sock on a failed attempt
@@ -3182,7 +3187,7 @@ class TUTKDirectSession:
         sender during streaming), so there is no send/seq race with maybe_ack /
         maybe_nak.
         """
-        io_type, pl = self._VIDEO_START_LATE
+        io_type, pl = self._video_start_late()
         self._sock.sendto(
             build_ioctl_data(self._R, self._seq, self._relseq,
                              self._frmno, io_type, pl),
@@ -3497,15 +3502,24 @@ class TUTKDirectSession:
     # frame ~5 s. FAST PATH (defer_stream_start=False): first frame as soon as the
     # camera responds (~0.5-2 s, camera-bound), and sub-5 s streams work.
     # Arming is firmware-gated either way, so the flags change ONLY fidelity/latency.
-    _DISCOVERY_PORTS = (32761, 32760)
+    _DISCOVERY_PORT_PRIMARY = 32761
+    _DISCOVERY_PORT_LEGACY = 32760
+    _DISCOVERY_PORTS = (_DISCOVERY_PORT_PRIMARY, _DISCOVERY_PORT_LEGACY)
     _VIDEO_START = [
         (0x00FF, b"\x00\x00"),
-        # Legacy firmware (e.g. 1.0.1761) only starts audio on 0x0300 and ignores 0x01FF
-        # with reserved=04 00 01 00; it requires 0x01FF with 01 00 00 00 to start video.
-        (0x01FF, bytes([0, 0, 0, 0, 1, 0, 0, 0])),
     ]
     _VIDEO_START_MID = (0x0300, bytes([0, 0, 0, 0, 4, 0, 1, 0]))
     _VIDEO_START_LATE = (0x01FF, bytes([0, 0, 0, 0, 4, 0, 1, 0]))
+    # Legacy firmware (e.g. CuboAi 1.0.1761, discovered on UDP 32760) only starts
+    # audio on 0x0300 and ignores 0x01FF with reserved=04 00 01 00; it requires
+    # 0x01FF with 01 00 00 00 (still sent after 0x0300) to start video.
+    _VIDEO_START_LATE_LEGACY = (0x01FF, bytes([0, 0, 0, 0, 1, 0, 0, 0]))
+
+    def _video_start_late(self):
+        """Return the 0x01FF START command matching the discovered camera firmware."""
+        if self._discovery_port == self._DISCOVERY_PORT_LEGACY:
+            return self._VIDEO_START_LATE_LEGACY
+        return self._VIDEO_START_LATE
     _MID_IOCTL_SECS = 5.0        # send 0x0300 (stream-start) this long after 0x00FF (native ~5 s)
     _LATE_IOCTL_FRAMES = 100     # send 0x01FF after this many video access units (~native ~5 s)...
     _LATE_IOCTL_SECS = 5.0       # ...or this long after 0x0300/stream-start, whichever first (no-deadlock cap)
@@ -4207,7 +4221,7 @@ class TUTKDirectSession:
         if not self._defer_stream_start:
             start.append(self._VIDEO_START_MID)               # 0x0300 up front (fast path)
             if not self._defer_video_start_late:
-                start.append(self._VIDEO_START_LATE)          # 0x01FF up front too
+                start.append(self._video_start_late())        # 0x01FF up front too
         for io_type, pl in start:
             s.sendto(build_ioctl_data(self._R, self._seq, self._relseq,
                                       self._frmno, io_type, pl), self._cam)
@@ -4747,9 +4761,7 @@ class TUTKDirectSession:
         cap = self._cam_grant_cap            # mirror the camera's own capability word (None -> constant)
 
         # 1. enter LiveStreamState (the camera only accepts talk while a stream is live).
-        for io, pl in [(0x00FF, b'\x00\x00'),
-                       (0x0300, bytes([0, 0, 0, 0, 4, 0, 1, 0])),
-                       (0x01FF, bytes([0, 0, 0, 0, 4, 0, 1, 0]))]:
+        for io, pl in [*self._VIDEO_START, self._VIDEO_START_MID, self._video_start_late()]:
             s.sendto(build_ioctl_data(R, self._seq, self._relseq, self._frmno, io, pl), cam)
             self._seq += 1; self._relseq += 1; self._frmno += 1
             time.sleep(0.02)
