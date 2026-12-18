@@ -2,35 +2,123 @@
 
 Older CuboAi firmware (e.g. 1.0.1761) does not implement several newer IOCTLs
 and leaves them unanswered while keeping the session alive. Caching those
-per-UID prevents repeated multi-second retries from pushing polls past the
-coordinator's local fetch timeout.
+per-UID after consecutive misses prevents repeated multi-second retries from
+pushing polls past the coordinator's local fetch timeout, while protecting
+current 3.x cameras from a single slow reply permanently silencing a sensor.
 """
+
+import logging
 
 from custom_components.cuboai import coordinator
 
+_UNANSWERED = RuntimeError(
+    "IOCTL 0x0994 failed after retries: no response to IOCTL 0x0994 (session alive — not reconnecting)"
+)
+
+
+def _clear_uid(uid: str) -> None:
+    coordinator._IOCTL_MISS_COUNTS.pop(uid, None)
+    coordinator._UNSUPPORTED_IOCTLS.pop(uid, None)
+    coordinator._FIRST_POLL_ATTEMPTED.discard(uid)
+
 
 class TestUnsupportedIoctlCache:
-    def test_unanswered_ioctl_error_is_cached(self):
-        unsupported: set[str] = set()
-        err = RuntimeError("IOCTL 0x0994 failed after retries: no response to IOCTL 0x0994 (session alive)")
-        coordinator._record_if_unsupported(unsupported, "cough_detect", err)
-        assert "cough_detect" in unsupported
-
-    def test_transient_error_is_not_cached(self):
-        unsupported: set[str] = set()
-        coordinator._record_if_unsupported(unsupported, "cough_detect", TimeoutError("socket timed out"))
-        coordinator._record_if_unsupported(unsupported, "wifi", OSError("network unreachable"))
-        assert unsupported == set()
-
-    def test_first_poll_gets_discovery_timeout_then_normal_timeout(self):
-        uid = "TEST_UID_IOCTL_TIMEOUT"
-        coordinator._UNSUPPORTED_IOCTLS.pop(uid, None)
+    def test_single_miss_does_not_mark_unsupported(self):
+        uid = "TEST_UID_SINGLE_MISS"
+        _clear_uid(uid)
         try:
-            assert coordinator._local_fetch_timeout(uid, False) == coordinator._INITIAL_DISCOVERY_TIMEOUT_S
-            assert coordinator._local_fetch_timeout(uid, True) == coordinator._INITIAL_DISCOVERY_TIMEOUT_S
-
-            coordinator._UNSUPPORTED_IOCTLS[uid] = set()
-            assert coordinator._local_fetch_timeout(uid, False) == 20.0
-            assert coordinator._local_fetch_timeout(uid, True) == 40.0
+            coordinator._record_ioctl_failure(uid, "cough_detect", _UNANSWERED, now=100.0)
+            assert coordinator._should_skip_ioctl(uid, "cough_detect", now=100.0) is False
+            assert coordinator._IOCTL_MISS_COUNTS[uid]["cough_detect"] == 1
         finally:
-            coordinator._UNSUPPORTED_IOCTLS.pop(uid, None)
+            _clear_uid(uid)
+
+    def test_consecutive_misses_at_threshold_mark_unsupported_and_log_once(self, caplog):
+        uid = "TEST_UID_THRESHOLD"
+        _clear_uid(uid)
+        try:
+            with caplog.at_level(logging.DEBUG, logger="custom_components.cuboai.coordinator"):
+                for i in range(coordinator.UNSUPPORTED_IOCTL_THRESHOLD - 1):
+                    coordinator._record_ioctl_failure(uid, "cough_detect", _UNANSWERED, now=100.0 + i)
+                    assert coordinator._should_skip_ioctl(uid, "cough_detect", now=100.0 + i) is False
+
+                # Reaching threshold marks unsupported and logs once
+                coordinator._record_ioctl_failure(uid, "cough_detect", _UNANSWERED, now=200.0)
+                assert coordinator._should_skip_ioctl(uid, "cough_detect", now=200.0) is True
+                marked_logs = [r for r in caplog.records if "marking IOCTL cough_detect unsupported" in r.message]
+                assert len(marked_logs) == 1
+
+                # A repeated failure while already marked does not spam the log
+                coordinator._record_ioctl_failure(uid, "cough_detect", _UNANSWERED, now=210.0)
+                marked_logs = [r for r in caplog.records if "marking IOCTL cough_detect unsupported" in r.message]
+                assert len(marked_logs) == 1
+        finally:
+            _clear_uid(uid)
+
+    def test_answer_clears_miss_count_and_unsupported_mark(self):
+        uid = "TEST_UID_CLEAR_ON_ANSWER"
+        _clear_uid(uid)
+        try:
+            coordinator._record_ioctl_failure(uid, "sleep_safety", _UNANSWERED, now=100.0)
+            coordinator._record_ioctl_failure(uid, "sleep_safety", _UNANSWERED, now=110.0)
+            assert coordinator._IOCTL_MISS_COUNTS[uid]["sleep_safety"] == 2
+
+            # One successful answer resets the counter
+            coordinator._record_ioctl_success(uid, "sleep_safety")
+            assert "sleep_safety" not in coordinator._IOCTL_MISS_COUNTS.get(uid, {})
+
+            # Another single miss starts from 1 again, not 3
+            coordinator._record_ioctl_failure(uid, "sleep_safety", _UNANSWERED, now=120.0)
+            assert coordinator._should_skip_ioctl(uid, "sleep_safety", now=120.0) is False
+            assert coordinator._IOCTL_MISS_COUNTS[uid]["sleep_safety"] == 1
+        finally:
+            _clear_uid(uid)
+
+    def test_transient_error_is_not_counted(self):
+        uid = "TEST_UID_TRANSIENT"
+        _clear_uid(uid)
+        try:
+            for _ in range(coordinator.UNSUPPORTED_IOCTL_THRESHOLD + 1):
+                coordinator._record_ioctl_failure(uid, "cough_detect", TimeoutError("socket timed out"))
+                coordinator._record_ioctl_failure(uid, "wifi", OSError("network unreachable"))
+            assert coordinator._should_skip_ioctl(uid, "cough_detect") is False
+            assert coordinator._should_skip_ioctl(uid, "wifi") is False
+            assert uid not in coordinator._IOCTL_MISS_COUNTS
+        finally:
+            _clear_uid(uid)
+
+    def test_reprobe_after_cooldown_allows_healing(self):
+        uid = "TEST_UID_REPROBE"
+        _clear_uid(uid)
+        try:
+            for i in range(coordinator.UNSUPPORTED_IOCTL_THRESHOLD):
+                coordinator._record_ioctl_failure(uid, "mat_info", _UNANSWERED, now=1000.0 + i)
+            assert coordinator._should_skip_ioctl(uid, "mat_info", now=1010.0) is True
+
+            # Before cooldown expires, keep skipping
+            just_before = 1002.0 + coordinator.UNSUPPORTED_IOCTL_REPROBE_SECONDS - 1.0
+            assert coordinator._should_skip_ioctl(uid, "mat_info", now=just_before) is True
+
+            # Once cooldown elapses, allow a re-probe
+            after = 1002.0 + coordinator.UNSUPPORTED_IOCTL_REPROBE_SECONDS
+            assert coordinator._should_skip_ioctl(uid, "mat_info", now=after) is False
+
+            # If the re-probe answers (e.g. after a firmware update), it heals completely
+            coordinator._record_ioctl_success(uid, "mat_info")
+            assert coordinator._should_skip_ioctl(uid, "mat_info", now=after + 10.0) is False
+            assert "mat_info" not in coordinator._IOCTL_MISS_COUNTS.get(uid, {})
+        finally:
+            _clear_uid(uid)
+
+    def test_long_discovery_timeout_is_used_once_even_if_camera_is_offline(self):
+        uid = "TEST_UID_TIMEOUT_ONCE"
+        _clear_uid(uid)
+        try:
+            # First poll attempt gets the long timeout
+            assert coordinator._consume_local_fetch_timeout(uid, False) == coordinator._INITIAL_DISCOVERY_TIMEOUT_S
+            # Even without any session opening or IOCTL cache entry, subsequent polls get the normal timeout
+            assert uid not in coordinator._UNSUPPORTED_IOCTLS
+            assert coordinator._consume_local_fetch_timeout(uid, False) == 20.0
+            assert coordinator._consume_local_fetch_timeout(uid, True) == 40.0
+        finally:
+            _clear_uid(uid)
