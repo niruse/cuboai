@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 import aiofiles.os
@@ -681,7 +682,7 @@ class CuboAICoordinator(DataUpdateCoordinator):
                     self._settings_skipped.pop(device_id, None)
             return result
 
-    async def _process_camera(self, camera, profiles_by_id, session, prev_local):
+    async def _process_camera(self, camera, profiles_by_id, session, prev_cam):
         """Fetch and assemble ONE camera's data.
 
         Extracted from _fetch_all so the cameras run CONCURRENTLY: each one
@@ -724,10 +725,11 @@ class CuboAICoordinator(DataUpdateCoordinator):
             }
 
         # Concurrently fetch alerts and state for this camera
-        # prev_local is passed in rather than read from self.data: the cameras
-        # now run concurrently, and a parameter keeps this method free of any
-        # shared-state read.
-        old_local = prev_local or {}
+        # prev_cam (this camera's payload from the previous poll) is passed in
+        # rather than read from self.data: the cameras now run concurrently, and
+        # a parameter keeps this method free of any shared-state read.
+        prev_cam = prev_cam or {}
+        old_local = prev_cam.get("local") or {}
         learned_ip = None
         try:
             fetch_extras = not bool(old_local.get("wifi_ip"))
@@ -754,7 +756,10 @@ class CuboAICoordinator(DataUpdateCoordinator):
 
         # 2. Camera State
         if isinstance(state_data, BaseException):
-            log_to_file(f"[CuboAICoordinator] State fetch failed for {device_id}: {state_data}")
+            # A failed request says nothing about the camera: keep the last
+            # known state instead of flipping the sensor to unknown and back.
+            log_to_file(f"[CuboAICoordinator] State fetch failed for {device_id}, keeping the last: {state_data}")
+            cam_data["camera_state"] = prev_cam.get("camera_state") or {}
         elif state_data:
             cam_data["camera_state"] = state_data
 
@@ -823,7 +828,19 @@ class CuboAICoordinator(DataUpdateCoordinator):
 
         # 3. Alerts Processing
         if isinstance(alerts_data, BaseException):
-            log_to_file(f"[CuboAICoordinator] Alert fetch failed for {device_id}: {alerts_data}")
+            # A failed or timed-out request is not "no alerts": keep the last
+            # list. Blanking it made the Last Alert sensor go unknown for one
+            # poll and then report the same old alert again as a new change.
+            # A request that succeeds with no alerts still empties the list.
+            # Only alerts still inside the hours_back window are kept, the same
+            # window a successful request asks for, so a long outage cannot
+            # show an alert for longer than a working cloud would.
+            log_to_file(f"[CuboAICoordinator] Alert fetch failed for {device_id}, keeping the last: {alerts_data}")
+            since_ts = time.time() - self.hours_back * 60 * 60
+            kept = [a for a in prev_cam.get("alerts") or [] if (a.get("ts") or 0) >= since_ts]
+            cam_data["alerts"] = kept
+            if kept:
+                cam_data["latest_alert"] = max(kept, key=lambda a: a.get("ts", 0) or 0).get("type", "Unknown")
             alerts_data = []
 
         alert_dicts = []
@@ -951,10 +968,7 @@ class CuboAICoordinator(DataUpdateCoordinator):
         # _fetch_all after a 401 that would leave a full second set of TUTK
         # sessions running against the same cameras.
         outcomes = await asyncio.gather(
-            *(
-                self._process_camera(cam, profiles_by_id, session, prev_cams.get(cam["device_id"], {}).get("local", {}))
-                for cam in cameras
-            ),
+            *(self._process_camera(cam, profiles_by_id, session, prev_cams.get(cam["device_id"])) for cam in cameras),
             return_exceptions=True,
         )
 
