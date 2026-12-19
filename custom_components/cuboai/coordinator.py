@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 import aiofiles.os
@@ -831,9 +832,15 @@ class CuboAICoordinator(DataUpdateCoordinator):
             # list. Blanking it made the Last Alert sensor go unknown for one
             # poll and then report the same old alert again as a new change.
             # A request that succeeds with no alerts still empties the list.
+            # Only alerts still inside the hours_back window are kept, the same
+            # window a successful request asks for, so a long outage cannot
+            # show an alert for longer than a working cloud would.
             log_to_file(f"[CuboAICoordinator] Alert fetch failed for {device_id}, keeping the last: {alerts_data}")
-            cam_data["alerts"] = prev_cam.get("alerts") or []
-            cam_data["latest_alert"] = prev_cam.get("latest_alert")
+            since_ts = time.time() - self.hours_back * 60 * 60
+            kept = [a for a in prev_cam.get("alerts") or [] if (a.get("ts") or 0) >= since_ts]
+            cam_data["alerts"] = kept
+            if kept:
+                cam_data["latest_alert"] = max(kept, key=lambda a: a.get("ts", 0) or 0).get("type", "Unknown")
             alerts_data = []
 
         alert_dicts = []

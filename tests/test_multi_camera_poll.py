@@ -310,7 +310,16 @@ async def test_every_camera_failing_raises_update_failed():
 # One failed cloud request keeps that part's last values
 # =============================================================================
 
-_CRY = {"id": "a1", "type": "cry", "created": "2026-11-14T12:00:00Z", "ts": 1794657600, "device_id": "A"}
+
+def _cry(age_s=60):
+    """A cry alert that is age_s seconds old (the tests' hours_back window is 1 hour)."""
+    return {
+        "id": "a1",
+        "type": "cry",
+        "created": "2026-11-14T12:00:00Z",
+        "ts": int(time.time()) - age_s,
+        "device_id": "A",
+    }
 
 
 def _no_local(uid, *a, **k):
@@ -347,7 +356,7 @@ def _raises(exc):
 async def test_a_failed_alert_request_keeps_the_last_alerts(error):
     """Blanking the list made the Last Alert sensor go cry -> unknown -> cry, so an
     automation on it fired again for an old alert after every cloud hiccup."""
-    before, after = await _two_polls({"alerts": lambda d: [dict(_CRY)]}, {"alerts": _raises(error)})
+    before, after = await _two_polls({"alerts": lambda d: [_cry()]}, {"alerts": _raises(error)})
 
     assert before["latest_alert"] == "cry"
     assert after["latest_alert"] == "cry"
@@ -356,9 +365,23 @@ async def test_a_failed_alert_request_keeps_the_last_alerts(error):
 
 
 @pytest.mark.asyncio
+async def test_a_kept_alert_does_not_outlive_the_alert_window():
+    """A carried alert is dropped once it is older than hours_back, as a working cloud
+    would drop it: a long outage must not show an old alert as the last one for ever."""
+    old, fresh = _cry(age_s=2 * 3600), dict(_cry(age_s=60), id="a2", type="cough")
+    _, after = await _two_polls({"alerts": lambda d: [fresh, old]}, {"alerts": _raises(TimeoutError())})
+    assert [a["id"] for a in after["alerts"]] == ["a2"]
+    assert after["latest_alert"] == "cough"
+
+    _, after = await _two_polls({"alerts": lambda d: [old]}, {"alerts": _raises(TimeoutError())})
+    assert after["alerts"] == []
+    assert after["latest_alert"] is None
+
+
+@pytest.mark.asyncio
 async def test_a_successful_empty_alert_list_still_clears_the_alerts():
     """The carry is for failures only: "no alerts in the window" is a real answer."""
-    _, after = await _two_polls({"alerts": lambda d: [dict(_CRY)]}, {"alerts": lambda d: []})
+    _, after = await _two_polls({"alerts": lambda d: [_cry()]}, {"alerts": lambda d: []})
 
     assert after["alerts"] == []
     assert after["latest_alert"] is None
@@ -389,7 +412,7 @@ async def test_a_failed_state_request_keeps_the_last_camera_state():
 async def test_a_failed_alert_request_does_not_touch_the_other_parts():
     """Alerts carried, while the state of the same poll is the fresh one."""
     _, after = await _two_polls(
-        {"alerts": lambda d: [dict(_CRY)], "state": lambda d: {"state": "online"}},
+        {"alerts": lambda d: [_cry()], "state": lambda d: {"state": "online"}},
         {"alerts": _raises(TimeoutError()), "state": lambda d: {"state": "offline"}},
     )
 
@@ -403,7 +426,7 @@ async def test_a_401_from_the_alert_or_state_request_is_not_carried_over(part):
     """An expired token must still reach the token refresh, with previous data present."""
     unauthorized = aiohttp.ClientResponseError(request_info=MagicMock(), history=(), status=401)
     c = _make_coordinator(_cams("A"))
-    with _Patches(_no_local, alerts=lambda d: [dict(_CRY)]):
+    with _Patches(_no_local, alerts=lambda d: [_cry()]):
         c.data = await c._fetch_all(session=MagicMock())
     with _Patches(_no_local, **{part: _raises(unauthorized)}):
         with pytest.raises(aiohttp.ClientResponseError) as excinfo:
