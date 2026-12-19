@@ -304,3 +304,108 @@ async def test_every_camera_failing_raises_update_failed():
     with _Patches(local):
         with pytest.raises(UpdateFailed):
             await c._fetch_all(session=MagicMock())
+
+
+# =============================================================================
+# One failed cloud request keeps that part's last values
+# =============================================================================
+
+_CRY = {"id": "a1", "type": "cry", "created": "2026-11-14T12:00:00Z", "ts": 1794657600, "device_id": "A"}
+
+
+def _no_local(uid, *a, **k):
+    return {}
+
+
+async def _two_polls(first, second):
+    """Poll twice with different fakes, the way the coordinator does: the first
+    result becomes self.data before the second poll starts."""
+    c = _make_coordinator(_cams("A"))
+    with _Patches(_no_local, **first):
+        c.data = await c._fetch_all(session=MagicMock())
+    with _Patches(_no_local, **second):
+        return c.data["cameras"]["A"], (await c._fetch_all(session=MagicMock()))["cameras"]["A"]
+
+
+def _raises(exc):
+    def _fail(device_id):
+        raise exc
+
+    return _fail
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        aiohttp.ClientConnectionError("down"),
+        aiohttp.ClientResponseError(request_info=MagicMock(), history=(), status=503),
+    ],
+    ids=["timeout", "connection", "503"],
+)
+async def test_a_failed_alert_request_keeps_the_last_alerts(error):
+    """Blanking the list made the Last Alert sensor go cry -> unknown -> cry, so an
+    automation on it fired again for an old alert after every cloud hiccup."""
+    before, after = await _two_polls({"alerts": lambda d: [dict(_CRY)]}, {"alerts": _raises(error)})
+
+    assert before["latest_alert"] == "cry"
+    assert after["latest_alert"] == "cry"
+    assert after["alerts"] == before["alerts"]
+    assert [a["id"] for a in after["alerts"]] == ["a1"]
+
+
+@pytest.mark.asyncio
+async def test_a_successful_empty_alert_list_still_clears_the_alerts():
+    """The carry is for failures only: "no alerts in the window" is a real answer."""
+    _, after = await _two_polls({"alerts": lambda d: [dict(_CRY)]}, {"alerts": lambda d: []})
+
+    assert after["alerts"] == []
+    assert after["latest_alert"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_alert_request_on_the_first_poll_gives_an_empty_list():
+    """Nothing to carry yet: empty, as before, and no crash on the missing payload."""
+    c = _make_coordinator(_cams("A"))
+    with _Patches(_no_local, alerts=_raises(TimeoutError())):
+        cam = (await c._fetch_all(session=MagicMock()))["cameras"]["A"]
+
+    assert cam["alerts"] == []
+    assert cam["latest_alert"] is None
+    assert cam["camera_state"] == {}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_state_request_keeps_the_last_camera_state():
+    """Same rule for the camera state: a failed request is not "unknown"."""
+    state = {"state": "online", "ts": 1794657600}
+    _, after = await _two_polls({"state": lambda d: dict(state)}, {"state": _raises(TimeoutError())})
+
+    assert after["camera_state"] == state
+
+
+@pytest.mark.asyncio
+async def test_a_failed_alert_request_does_not_touch_the_other_parts():
+    """Alerts carried, while the state of the same poll is the fresh one."""
+    _, after = await _two_polls(
+        {"alerts": lambda d: [dict(_CRY)], "state": lambda d: {"state": "online"}},
+        {"alerts": _raises(TimeoutError()), "state": lambda d: {"state": "offline"}},
+    )
+
+    assert after["latest_alert"] == "cry"
+    assert after["camera_state"] == {"state": "offline"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("part", ["alerts", "state"])
+async def test_a_401_from_the_alert_or_state_request_is_not_carried_over(part):
+    """An expired token must still reach the token refresh, with previous data present."""
+    unauthorized = aiohttp.ClientResponseError(request_info=MagicMock(), history=(), status=401)
+    c = _make_coordinator(_cams("A"))
+    with _Patches(_no_local, alerts=lambda d: [dict(_CRY)]):
+        c.data = await c._fetch_all(session=MagicMock())
+    with _Patches(_no_local, **{part: _raises(unauthorized)}):
+        with pytest.raises(aiohttp.ClientResponseError) as excinfo:
+            await c._fetch_all(session=MagicMock())
+    assert excinfo.value.status == 401
