@@ -403,6 +403,12 @@ function cuboaiPlaylistRef(url) {
   return { source: 'youtube', id: list, url: `https://www.youtube.com/playlist?list=${list}` };
 }
 
+// Text for an HTML template (element text or a quoted attribute). Song and playlist names, links
+// and "added by" come from users and from YouTube/Spotify, so they never go into innerHTML raw.
+function cuboaiEsc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 // Add a playlist to the library in one of two ways, and optionally to a saved playlist too:
 //   mode 'whole': ONE library item, the list's own link (played, the speaker expands it into
 //                 its songs, so it follows the list as it changes);
@@ -4080,30 +4086,30 @@ class CuboAICameraCard extends HTMLElement {
                   <div class="song-item" style="flex-direction: column; align-items: stretch; padding: 0; background: var(--card-background-color, #fff);">
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px;">
                       <div class="song-info">
-                        <div class="song-name" style="font-weight: bold;">${pl.name}</div>
+                        <div class="song-name" style="font-weight: bold;">${cuboaiEsc(pl.name)}</div>
                         <div style="font-size: 11px; color: var(--secondary-text-color);">${pl.songs.length} songs</div>
-                        <div style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic; margin-top: 2px;">Added by: ${pl.addedBy || 'System'}</div>
+                        <div style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic; margin-top: 2px;">Added by: ${cuboaiEsc(pl.addedBy || 'System')}</div>
                       </div>
                       <div class="song-actions">
-                        <button class="icon-btn play-playlist-btn" data-id="${pl.id}" title="Play playlist">
+                        <button class="icon-btn play-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Play playlist">
                           <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: #4caf50;"></ha-icon>
                         </button>
-                        <button class="icon-btn edit-playlist-btn" data-id="${pl.id}" title="Edit playlist">
+                        <button class="icon-btn edit-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Edit playlist">
                           <ha-icon icon="mdi:pencil" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                         </button>
-                        <button class="icon-btn delete-playlist-btn" data-id="${pl.id}" title="Delete playlist">
+                        <button class="icon-btn delete-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Delete playlist">
                           <ha-icon icon="mdi:delete" style="--mdc-icon-size: 20px; color: var(--error-color, #f44336);"></ha-icon>
                         </button>
                       </div>
                     </div>
-                    <div id="playlist-edit-${pl.id}" style="display: ${this._expandedPlaylist === pl.id ? 'flex' : 'none'}; flex-direction: column; gap: 4px; padding: 0 10px 10px 10px; border-top: 1px dashed var(--divider-color, rgba(0,0,0,0.05));">
+                    <div id="playlist-edit-${cuboaiEsc(pl.id)}" style="display: ${this._expandedPlaylist === pl.id ? 'flex' : 'none'}; flex-direction: column; gap: 4px; padding: 0 10px 10px 10px; border-top: 1px dashed var(--divider-color, rgba(0,0,0,0.05));">
                       ${pl.songs.map((sUrl, idx) => {
                         const sObj = customSongs.find(cs => cs.url === sUrl);
                         const sName = sObj ? sObj.name : 'Unknown Song';
                         return `
                           <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px; font-size: 12px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.03));">
-                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${sName}</span>
-                            <button class="icon-btn remove-from-playlist-btn" data-plid="${pl.id}" data-idx="${idx}" style="padding: 2px;">
+                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${cuboaiEsc(sName)}</span>
+                            <button class="icon-btn remove-from-playlist-btn" data-plid="${cuboaiEsc(pl.id)}" data-idx="${idx}" style="padding: 2px;">
                               <ha-icon icon="mdi:close" style="--mdc-icon-size: 16px; color: var(--error-color, #f44336);"></ha-icon>
                             </button>
                           </div>
@@ -4131,7 +4137,7 @@ class CuboAICameraCard extends HTMLElement {
               
               if (existingPlaylistSelect) {
                 const currentVal = existingPlaylistSelect.value;
-                existingPlaylistSelect.innerHTML = '<option value="">-- Create New Playlist --</option>' + playlists.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+                existingPlaylistSelect.innerHTML = '<option value="">-- Create New Playlist --</option>' + playlists.map(p => `<option value="${cuboaiEsc(p.id)}">${cuboaiEsc(p.name)}</option>`).join('');
                 if (playlists.some(p => p.id === currentVal)) existingPlaylistSelect.value = currentVal;
               }
 
@@ -4151,7 +4157,7 @@ class CuboAICameraCard extends HTMLElement {
             const songUsers = customSongs.map(s => s.addedBy || 'System');
             const playlistUsers = playlists.map(p => p.addedBy || 'System');
             const users = [...new Set([...songUsers, ...playlistUsers])];
-            userFilter.innerHTML = '<option value="all">All Users</option>' + users.map(u => `<option value="${u}">${u}</option>`).join('');
+            userFilter.innerHTML = '<option value="all">All Users</option>' + users.map(u => `<option value="${cuboaiEsc(u)}">${cuboaiEsc(u)}</option>`).join('');
             if (users.includes(prevSelectedUser)) {
               userFilter.value = prevSelectedUser;
             } else {
@@ -4223,17 +4229,17 @@ class CuboAICameraCard extends HTMLElement {
                       ${actualLullabies.map((song) => `
                         <div class="song-item" style="background: var(--card-background-color, #fff); margin-top: 4px; padding: 6px 10px; border: 1px solid var(--divider-color, rgba(0,0,0,0.03));">
                           <div class="song-info">
-                            <div class="song-name" style="font-size: 13px;">${song.name}</div>
+                            <div class="song-name" style="font-size: 13px;">${cuboaiEsc(song.name)}</div>
                           </div>
                           <div class="song-actions">
                             ${this._expandedPlaylist ? `
-                              <button class="cubo-btn add-to-active-btn" data-url="${song.url}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">Add</button>
+                              <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">Add</button>
                             ` : `
-                              <button class="icon-btn quick-add-btn" data-url="${song.url}" title="Add to Playlist">
+                              <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="Add to Playlist">
                                 <ha-icon icon="mdi:playlist-plus" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                               </button>
                             `}
-                            <button class="icon-btn play-song-btn" data-url="${song.url}" data-lullaby="true" title="Play song">
+                            <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="true" title="Play song">
                               <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: var(--primary-color, #03a9f4);"></ha-icon>
                             </button>
                           </div>
@@ -4250,7 +4256,6 @@ class CuboAICameraCard extends HTMLElement {
             const colCfg = cuboaiCollectionConfig(this._config);
             if ((filter === "all" || filter === "collections") && colCfg.show && CUBOAI_SONG_COLLECTIONS.length) {
               const ui = cuboaiUiLang(this._hass);
-              const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
               const style = colCfg.styles.includes(this._collectionStyle) ? this._collectionStyle : colCfg.defaultStyle;
               const lang = (this._collectionLang === 'all' || colCfg.langs.includes(this._collectionLang)) && colCfg.langs.length > 1
                 ? this._collectionLang : colCfg.defaultLang;
@@ -4267,15 +4272,15 @@ class CuboAICameraCard extends HTMLElement {
               const mins = (s) => s >= 3600 ? `${Math.round(s / 360) / 10}h` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
               const chip = (cls, key, active, icon, label) => `
                 <button class="cubo-btn ${active ? '' : 'cubo-btn-sec'} ${cls}" data-key="${key}" style="padding: 3px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                  ${icon ? `<ha-icon icon="${icon}" style="--mdc-icon-size: 14px;"></ha-icon>` : ''}${esc(label)}
+                  ${icon ? `<ha-icon icon="${icon}" style="--mdc-icon-size: 14px;"></ha-icon>` : ''}${cuboaiEsc(label)}
                 </button>`;
               if (anyMatch) {
                 collectionsHtml = `
                   <div class="song-item" style="flex-direction: column; align-items: stretch; gap: 0; padding: 0;">
                     <div id="toggleCollectionsBtn" class="song-info" style="cursor: pointer; padding: 10px; display: flex; align-items: center; justify-content: space-between; user-select: none;">
                       <div style="display: flex; align-items: center; gap: 8px;">
-                        <span class="song-badge lullabies">${esc(title)}</span>
-                        <div class="song-name" style="font-weight: bold;">${esc(CUBOAI_SONG_STYLES.find(s => s.key === style).label[ui])}</div>
+                        <span class="song-badge lullabies">${cuboaiEsc(title)}</span>
+                        <div class="song-name" style="font-weight: bold;">${cuboaiEsc(CUBOAI_SONG_STYLES.find(s => s.key === style).label[ui])}</div>
                       </div>
                       <ha-icon id="collectionsChevron" icon="${expanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}" style="color: var(--secondary-text-color);"></ha-icon>
                     </div>
@@ -4287,16 +4292,16 @@ class CuboAICameraCard extends HTMLElement {
                       <div style="display: flex; flex-wrap: wrap; gap: 4px;">
                         ${langDefs.map(l => chip('collection-lang-btn', l.key, l.key === lang, '', l.label[ui])).join('')}
                       </div>` : ''}
-                      ${songs.length === 0 ? `<div style="padding: 8px; font-size: 12px; font-style: italic; color: var(--secondary-text-color);">${esc(empty)}</div>` : `
+                      ${songs.length === 0 ? `<div style="padding: 8px; font-size: 12px; font-style: italic; color: var(--secondary-text-color);">${cuboaiEsc(empty)}</div>` : `
                       <button id="collectionPlayAllBtn" class="cubo-btn" style="align-self: flex-start; padding: 4px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; background: var(--success-color, #4caf50);">
-                        <ha-icon icon="mdi:play" style="--mdc-icon-size: 16px;"></ha-icon>${esc(playAll)} (${songs.length})
+                        <ha-icon icon="mdi:play" style="--mdc-icon-size: 16px;"></ha-icon>${cuboaiEsc(playAll)} (${songs.length})
                       </button>`}
                       ${songs.map((song) => {
                         const url = cuboaiYoutubeUrl(song.id);
                         return `
                         <div class="song-item" style="background: var(--card-background-color, #fff); padding: 6px 10px; border: 1px solid var(--divider-color, rgba(0,0,0,0.03));">
                           <div class="song-info" style="min-width: 0;">
-                            <div class="song-name" title="${esc(song.title || song.name)}" style="font-size: 13px;" dir="auto">${esc(song.name)}</div>
+                            <div class="song-name" title="${cuboaiEsc(song.title || song.name)}" style="font-size: 13px;" dir="auto">${cuboaiEsc(song.name)}</div>
                             <div style="font-size: 10px; color: var(--secondary-text-color, #727272);">${mins(song.seconds || 0)}</div>
                           </div>
                           <div class="song-actions">
@@ -4331,22 +4336,22 @@ class CuboAICameraCard extends HTMLElement {
                 <div class="song-item">
                   <div class="song-info" style="align-items: center; gap: 8px;">
                     
-                    <span class="song-badge ${song.category.toLowerCase()}">${song.category}</span>
+                    <span class="song-badge ${cuboaiEsc(song.category.toLowerCase())}">${cuboaiEsc(song.category)}</span>
                     <div style="display: flex; flex-direction: column; min-width: 0;">
-                      <div class="song-name" title="${song.name}" style="font-weight: 500;">${song.name}</div>
-                      <div class="song-url" title="${song.url}" style="font-size: 11px; color: var(--secondary-text-color, #727272); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 250px;">${song.url}</div>
-                      <div class="song-added-by" style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic;">Added by: ${song.addedBy || 'System'}</div>
+                      <div class="song-name" title="${cuboaiEsc(song.name)}" style="font-weight: 500;">${cuboaiEsc(song.name)}</div>
+                      <div class="song-url" title="${cuboaiEsc(song.url)}" style="font-size: 11px; color: var(--secondary-text-color, #727272); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 250px;">${cuboaiEsc(song.url)}</div>
+                      <div class="song-added-by" style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic;">Added by: ${cuboaiEsc(song.addedBy || 'System')}</div>
                     </div>
                   </div>
                   <div class="song-actions">
                     ${this._expandedPlaylist ? `
-                      <button class="cubo-btn add-to-active-btn" data-url="${song.url}" style="padding: 2px 8px; font-size: 11px; margin-right: 4px; background: var(--success-color, #28a745);">Add</button>
+                      <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; margin-right: 4px; background: var(--success-color, #28a745);">Add</button>
                     ` : `
-                      <button class="icon-btn quick-add-btn" data-url="${song.url}" title="Add to Playlist">
+                      <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="Add to Playlist">
                         <ha-icon icon="mdi:playlist-plus" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                       </button>
                     `}
-                    <button class="icon-btn play-song-btn" data-url="${song.url}" data-lullaby="false" title="Play song">
+                    <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="false" title="Play song">
                       <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: var(--primary-color, #03a9f4);"></ha-icon>
                     </button>
                     <button class="icon-btn edit-song-btn" data-index="${song._originalIndex}" title="Edit song">
@@ -4440,7 +4445,7 @@ class CuboAICameraCard extends HTMLElement {
                 if (listContainer) {
                   listContainer.innerHTML = playlists.length === 0 
                     ? '<div style="padding: 8px; font-size: 11px; font-style: italic; color: #999; text-align: center;">No playlists created yet.</div>'
-                    : playlists.map(p => `<div class="quick-add-pl-option" data-id="${p.id}" style="padding: 8px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.05));">${p.name}</div>`).join('');
+                    : playlists.map(p => `<div class="quick-add-pl-option" data-id="${cuboaiEsc(p.id)}" style="padding: 8px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.05));">${cuboaiEsc(p.name)}</div>`).join('');
                     
                   // Bind clicks to options
                   listContainer.querySelectorAll('.quick-add-pl-option').forEach(opt => {
@@ -4621,7 +4626,7 @@ class CuboAICameraCard extends HTMLElement {
             if (sNextBtn) sNextBtn.addEventListener('click', () => { this._songPage++; renderSongs(); });
             } catch (renderErr) {
               console.error(renderErr);
-              songListContainer.innerHTML = `<div style="color: red; padding: 10px;">Error rendering songs: ${renderErr.message}</div>`;
+              songListContainer.innerHTML = `<div style="color: red; padding: 10px;">Error rendering songs: ${cuboaiEsc(renderErr.message)}</div>`;
             }
           };
 
@@ -4736,7 +4741,7 @@ class CuboAICameraCard extends HTMLElement {
             newSongCat.value = ref.source;
             const keep = listTarget.value;
             listTarget.innerHTML = '<option value="">Library only</option><option value="__new__">Library + a new saved playlist</option>'
-              + loadPlaylists().map(p => `<option value="${String(p.id).replace(/"/g, '&quot;')}"></option>`).join('');
+              + loadPlaylists().map(p => `<option value="${cuboaiEsc(p.id)}"></option>`).join('');
             // Names go in as text, never as HTML (they come from users and from YouTube/Spotify).
             const pls = loadPlaylists();
             Array.from(listTarget.options).slice(2).forEach((o, i) => { o.textContent = `Library + playlist "${pls[i].name}"`; });
