@@ -84,6 +84,7 @@ SETTINGS_EVERY_POLLS = 5
 # transient mis-marks heal on their own.
 UNSUPPORTED_IOCTL_THRESHOLD = 3
 UNSUPPORTED_IOCTL_REPROBE_SECONDS = 6 * 3600.0
+_MAX_REPROBES_PER_POLL = 1
 _INITIAL_DISCOVERY_TIMEOUT_S = 90.0
 
 # uid -> ioctl_name -> consecutive unanswered count (cleared on any answer)
@@ -96,21 +97,41 @@ _DISCOVERY_POLL_ATTEMPTS: dict[str, int] = {}
 
 
 def _is_unsupported_ioctl_error(err: Exception) -> bool:
-    """Return True when the session stayed alive but the camera ignored the IOCTL."""
-    return "no response to IOCTL" in str(err)
+    """Return True only when the session stayed alive and the camera ignored the IOCTL.
+
+    `ioctl()` raises `"no response to IOCTL ... (session alive — not reconnecting)"`
+    when the camera kept sending ACKs/keepalives yet ignored the opcode, and raises
+    `"no response to IOCTL ..."` WITHOUT `"session alive"` when the session went
+    silent and failed reconnects (e.g. weak Wi-Fi). Only the first indicates an
+    unimplemented opcode.
+    """
+    msg = str(err)
+    return "no response to IOCTL" in msg and "session alive" in msg
 
 
-def _should_skip_ioctl(uid: str, ioctl_name: str, now: float | None = None) -> bool:
+def _should_skip_ioctl(
+    uid: str,
+    ioctl_name: str,
+    now: float | None = None,
+    reprobe_budget: list[int] | None = None,
+) -> bool:
     """Return True if `ioctl_name` is currently marked unsupported for `uid`.
 
     Once UNSUPPORTED_IOCTL_REPROBE_SECONDS has elapsed, the mark expires so the
     next poll re-probes the IOCTL (healing after a firmware update or false mark).
+    When `reprobe_budget` is supplied, at most `reprobe_budget[0]` expired marks
+    are released per poll so several marks expiring together cannot push a normal
+    20 s poll over its timeout.
     """
     marked = _UNSUPPORTED_IOCTLS.get(uid)
     if not marked or ioctl_name not in marked:
         return False
     now = time.monotonic() if now is None else now
     if now - marked[ioctl_name] >= UNSUPPORTED_IOCTL_REPROBE_SECONDS:
+        if reprobe_budget is not None:
+            if reprobe_budget[0] <= 0:
+                return True
+            reprobe_budget[0] -= 1
         marked.pop(ioctl_name, None)
         # Keep the count one miss below the threshold so a still-unsupported
         # IOCTL refreshes its cooldown on a single unanswered re-probe while a
@@ -162,18 +183,26 @@ def _has_pending_ioctl_probes(uid: str) -> bool:
     return any(0 < count < UNSUPPORTED_IOCTL_THRESHOLD for count in counts.values())
 
 
-def _consume_local_fetch_timeout(uid: str, history_sensors_enabled: bool) -> float:
+def _consume_local_fetch_timeout(
+    uid: str,
+    history_sensors_enabled: bool,
+    *,
+    fetch_settings: bool = False,
+) -> float:
     """Return the local poll timeout, granting the discovery budget only while needed.
 
     - Recorded before the poll runs so an offline or unreachable camera (which
       has no live-session IOCTL misses) gets the 90 s timeout strictly once.
     - A reachable legacy camera that already recorded live-session unanswered
       IOCTLs (0 < miss_count < UNSUPPORTED_IOCTL_THRESHOLD) keeps the discovery
-      budget for up to UNSUPPORTED_IOCTL_THRESHOLD polls so polls 2..N don't
-      time out and blank sensors to `unknown` before the unsupported marks land.
+      budget for up to UNSUPPORTED_IOCTL_THRESHOLD polls (and up to
+      2 * UNSUPPORTED_IOCTL_THRESHOLD when `fetch_settings` is due, covering the
+      settings IOCTLs polled every 5th cycle) so polls don't time out and blank
+      sensors to `unknown` before the unsupported marks land.
     """
     attempts = _DISCOVERY_POLL_ATTEMPTS.get(uid, 0)
-    if attempts == 0 or (attempts < UNSUPPORTED_IOCTL_THRESHOLD and _has_pending_ioctl_probes(uid)):
+    max_attempts = UNSUPPORTED_IOCTL_THRESHOLD * (2 if fetch_settings else 1)
+    if attempts == 0 or (attempts < max_attempts and _has_pending_ioctl_probes(uid)):
         _DISCOVERY_POLL_ATTEMPTS[uid] = attempts + 1
         return _INITIAL_DISCOVERY_TIMEOUT_S
     return 40.0 if history_sensors_enabled else 20.0
@@ -238,6 +267,9 @@ def _fetch_local_data(
                     auto_discover_lib=False,
                 ) as sess:
                     client = CuboAIClient(sess)
+                    # Cap expired-mark re-probes per poll so marks that expire
+                    # together after 6 h stagger across polls inside the 20 s budget.
+                    reprobe_budget = [_MAX_REPROBES_PER_POLL]
 
                     # Cleaned up experimental blocks
 
@@ -252,7 +284,7 @@ def _fetch_local_data(
                         data["stand_type"] = hw.stand_type
                         data["camera_angle"] = hw.camera_angle
                         lw = {}
-                        if not _should_skip_ioctl(uid, "lightweight_status"):
+                        if not _should_skip_ioctl(uid, "lightweight_status", reprobe_budget=reprobe_budget):
                             try:
                                 lw = client.get_lightweight_status()
                                 _record_ioctl_success(uid, "lightweight_status")
@@ -281,7 +313,9 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get temp_humidity: {e}")
 
                         try:
-                            if not fetch_settings or _should_skip_ioctl(uid, "light_style"):
+                            if not fetch_settings or _should_skip_ioctl(
+                                uid, "light_style", reprobe_budget=reprobe_budget
+                            ):
                                 raise _SettingsNotDue
                             # Night-light brightness (percent). The camera reports it on
                             # GET_LIGHT_STYLE @24; nothing was reading it, so
@@ -308,7 +342,9 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_mode: {e}")
 
                         try:
-                            if fetch_settings and not _should_skip_ioctl(uid, "cry_detect"):
+                            if fetch_settings and not _should_skip_ioctl(
+                                uid, "cry_detect", reprobe_budget=reprobe_budget
+                            ):
                                 cry_res = client.get_cry_detect_status()
                                 _record_ioctl_success(uid, "cry_detect")
                                 data["cry_detect"] = cry_res.get("enabled")
@@ -318,7 +354,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get cry_detect: {e}")
 
                         try:
-                            if not _should_skip_ioctl(uid, "sleep_safety"):
+                            if not _should_skip_ioctl(uid, "sleep_safety", reprobe_budget=reprobe_budget):
                                 ss_status = client.get_sleep_safety_status()
                                 _record_ioctl_success(uid, "sleep_safety")
                                 data["sleep_safety"] = ss_status.get("enabled")
@@ -333,7 +369,9 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get sleep_safety: {e}")
 
                         try:
-                            if fetch_settings and not _should_skip_ioctl(uid, "cough_detect"):
+                            if fetch_settings and not _should_skip_ioctl(
+                                uid, "cough_detect", reprobe_budget=reprobe_budget
+                            ):
                                 data["cough_detect"] = client.get_cough_status().get("enabled")
                                 _record_ioctl_success(uid, "cough_detect")
                         except Exception as e:
@@ -341,7 +379,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get cough_detect: {e}")
 
                         try:
-                            if not _should_skip_ioctl(uid, "mat_info"):
+                            if not _should_skip_ioctl(uid, "mat_info", reprobe_budget=reprobe_budget):
                                 mat = client.get_mat_info()
                                 _record_ioctl_success(uid, "mat_info")
                                 data["mat_state"] = mat.get("state")
@@ -352,7 +390,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get mat info: {e}")
 
                         try:
-                            if not _should_skip_ioctl(uid, "smart_temp_info"):
+                            if not _should_skip_ioctl(uid, "smart_temp_info", reprobe_budget=reprobe_budget):
                                 temp_info = client.get_smart_temp_info()
                                 _record_ioctl_success(uid, "smart_temp_info")
                                 data["smart_temp"] = temp_info.get("temp_c")
@@ -362,7 +400,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get smart temp info: {e}")
 
                         try:
-                            if not _should_skip_ioctl(uid, "session_stats"):
+                            if not _should_skip_ioctl(uid, "session_stats", reprobe_budget=reprobe_budget):
                                 stats = client.get_session_stats()
                                 _record_ioctl_success(uid, "session_stats")
                                 mode = stats.get("mode")
@@ -389,7 +427,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get session stats: {e}")
 
                         try:
-                            if fetch_extras and not _should_skip_ioctl(uid, "wifi"):
+                            if fetch_extras and not _should_skip_ioctl(uid, "wifi", reprobe_budget=reprobe_budget):
                                 wifi = client.get_wifi()
                                 _record_ioctl_success(uid, "wifi")
                                 data["wifi_ip"] = wifi.get("ip")
@@ -402,7 +440,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get wifi info: {e}")
 
                         try:
-                            if fetch_extras and not _should_skip_ioctl(uid, "hw_policy"):
+                            if fetch_extras and not _should_skip_ioctl(uid, "hw_policy", reprobe_budget=reprobe_budget):
                                 policy = client.get_hw_policy()
                                 _record_ioctl_success(uid, "hw_policy")
                                 data["temp_alert_high"] = policy.get("temp_high_c")
@@ -414,7 +452,9 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get hw policy: {e}")
 
                         try:
-                            if fetch_extras and not _should_skip_ioctl(uid, "smart_temp_config"):
+                            if fetch_extras and not _should_skip_ioctl(
+                                uid, "smart_temp_config", reprobe_budget=reprobe_budget
+                            ):
                                 st_cfg = client.get_smart_temp_config()
                                 _record_ioctl_success(uid, "smart_temp_config")
                                 data["fever_alert_high"] = st_cfg.get("high_temp_c")
@@ -424,7 +464,7 @@ def _fetch_local_data(
                             log_to_file(f"Failed to get smart temp config: {e}")
 
                         try:
-                            if not _should_skip_ioctl(uid, "connected_users"):
+                            if not _should_skip_ioctl(uid, "connected_users", reprobe_budget=reprobe_budget):
                                 users = client.get_connected_users()
                                 _record_ioctl_success(uid, "connected_users")
                                 data["connected_users"] = users.get("count", 0)
@@ -438,7 +478,9 @@ def _fetch_local_data(
                         log_to_file(f"Failed to get hw control: {e}\n{traceback.format_exc()}")
 
                     try:
-                        lullaby_status_skipped = _should_skip_ioctl(uid, "lullaby_status")
+                        lullaby_status_skipped = _should_skip_ioctl(
+                            uid, "lullaby_status", reprobe_budget=reprobe_budget
+                        )
                         if not lullaby_status_skipped:
                             ls = client.get_lullaby_status()
                             _record_ioctl_success(uid, "lullaby_status")
@@ -449,7 +491,7 @@ def _fetch_local_data(
                             if (
                                 not fetch_settings
                                 or lullaby_status_skipped
-                                or _should_skip_ioctl(uid, "lullaby_schedule")
+                                or _should_skip_ioctl(uid, "lullaby_schedule", reprobe_budget=reprobe_budget)
                             ):
                                 raise _SettingsNotDue
                             # get_lullaby_schedule() did not exist on CuboAIClient at all,
@@ -820,7 +862,9 @@ class CuboAICoordinator(DataUpdateCoordinator):
                     # GETs, so give the poll more room when it is on — otherwise a
                     # timeout would throw away every other local sensor in the same
                     # call.
-                    timeout=_consume_local_fetch_timeout(uid, self.history_sensors_enabled),
+                    timeout=_consume_local_fetch_timeout(
+                        uid, self.history_sensors_enabled, fetch_settings=fetch_settings
+                    ),
                 )
             finally:
                 # A full read that did not come back is owed again at the next poll.
