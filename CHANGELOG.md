@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.79]
+
+### Fixed
+- **Cameras on old firmware (for example 1.0.1761) connect and show video.** These cameras answer
+  the local search on a different port, need a different start command for video and send video
+  frames without a picture size. All three are now handled. Cameras on current firmware get the
+  same requests as before. Thanks to @george7551858 (#169).
+- **Sensors on old firmware no longer drop to `unknown` on every poll.** Requests that a camera
+  never answers made each poll run past its time limit, so all local readings were thrown away.
+  A request that stays unanswered on three polls in a row is now skipped for that camera and
+  tried again every six hours, so a firmware update is picked up without a restart. Thanks to
+  @george7551858 (#170).
+- **go2rtc is downloaded for macOS when Home Assistant runs on a Mac.** The Linux binary was
+  downloaded there and could not start, so streams were refused. Thanks to @george7551858 (#168).
+
 ## [2.6.78]
 
 ### Fixed
