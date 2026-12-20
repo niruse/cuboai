@@ -2321,28 +2321,46 @@ class TUTKDirectSession:
             s.bind(bind_addr)                      # pin one source port per session
             self._sock = s
 
-            R = gen_R()                            # fresh per attempt (== GenShortRandomID)
-            probe = build_probe(self.uid, R)
+            R_primary = gen_R()                    # fresh per attempt (== GenShortRandomID)
+            probe_primary = build_probe(self.uid, R_primary)
+            R = R_primary
             ack = build_ack(self.uid, R)
             self._vlog(f"[connect] attempt {_attempt + 1}/{attempts}  R=0x{R:04x}  "
                        f"target {self.camera_ip}:32761")
 
-            # 1+2. discover: send two probes to UDP 32761 first (unchanged for
-            #      current 3.x firmware). Only if 32761 does not answer, try two
-            #      probes to legacy UDP 32760 (e.g. firmware 1.0.1761). Recording
-            #      which port answered lets us gate legacy-only quirks cleanly.
+            # 1+2. discover: probe ONLY UDP 32761 for the first phase (~1.0 s) so a
+            #      slow 3.x camera (Wi-Fi power save, busy CPU) is never misclassified
+            #      as legacy. Only if 32761 stays silent for that whole phase do we
+            #      probe legacy UDP 32760 with a distinct R_legacy; because the camera
+            #      echoes our probe's R verbatim inside nO, even a late 32761 reply
+            #      arriving during the 32760 phase is identified as 32761 via R_echo.
             nO = cam = nO_raw = None
             self._discovery_port = None
-            pend = min(deadline, time.time() + 2.5)
-            while time.time() < pend and nO is None:
-                for disc_port in self._DISCOVERY_PORTS:
-                    s.sendto(probe, (disc_host, disc_port))
-                    s.sendto(probe, (disc_host, disc_port))
+            now_disc = time.time()
+            pend = min(deadline, now_disc + 2.5)
+            primary_end = min(pend, now_disc + self._DISCOVERY_PRIMARY_WINDOW_S)
+            while time.time() < primary_end and nO is None:
+                s.sendto(probe_primary, (disc_host, self._DISCOVERY_PORT_PRIMARY))
+                s.sendto(probe_primary, (disc_host, self._DISCOVERY_PORT_PRIMARY))
+                raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
+                if d is not None:
+                    nO, nO_raw, cam = d, raw, addr
+                    self._discovery_port = self._DISCOVERY_PORT_PRIMARY
+
+            R_legacy = None
+            if nO is None and time.time() < pend:
+                R_legacy = gen_R()
+                while R_legacy == R_primary:
+                    R_legacy = gen_R()
+                probe_legacy = build_probe(self.uid, R_legacy)
+                while time.time() < pend and nO is None:
+                    s.sendto(probe_legacy, (disc_host, self._DISCOVERY_PORT_LEGACY))
+                    s.sendto(probe_legacy, (disc_host, self._DISCOVERY_PORT_LEGACY))
                     raw, d, addr = recv_match(s, lambda r, dd: len(r) >= 184, 0.12)
                     if d is not None:
                         nO, nO_raw, cam = d, raw, addr
-                        self._discovery_port = disc_port
-                        break
+                        self._discovery_port = self._DISCOVERY_PORT_LEGACY
+
             if nO is None:
                 s.close()
                 self._sock = None   # M2: never leave a closed fd in _sock on a failed attempt
@@ -2363,6 +2381,15 @@ class TUTKDirectSession:
             # We abort only on a recovered R that POSITIVELY DISAGREES with ours.
             R_echo = nO_recover_R(nO_raw)
             self.last_handshake_saw_nO = True
+            if R_legacy is not None and self._discovery_port == self._DISCOVERY_PORT_LEGACY:
+                if R_echo == R_primary:
+                    # Late reply to a Phase 1 (32761) probe that arrived while probing 32760.
+                    self._discovery_port = self._DISCOVERY_PORT_PRIMARY
+                    R = R_primary
+                    ack = build_ack(self.uid, R)
+                elif R_echo is None or R_echo == R_legacy:
+                    R = R_legacy
+                    ack = build_ack(self.uid, R)
             if R_echo is not None and R_echo != R:
                 s.close()
                 self._sock = None   # M2: never leave a closed fd in _sock on a failed attempt
@@ -3292,6 +3319,9 @@ class TUTKDirectSession:
     _DISCOVERY_PORT_PRIMARY = 32761
     _DISCOVERY_PORT_LEGACY = 32760
     _DISCOVERY_PORTS = (_DISCOVERY_PORT_PRIMARY, _DISCOVERY_PORT_LEGACY)
+    _DISCOVERY_PRIMARY_WINDOW_S = 1.0
+    # Class-level default protects callers/tests that construct a session via object.__new__
+    _discovery_port = None
     _VIDEO_START = [
         (0x00FF, b"\x00\x00"),
     ]
