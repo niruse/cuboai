@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.78]
+
+### Fixed
+- **A failed cloud request no longer blanks the alerts and the camera state.** When the request
+  for a camera's alerts or state failed or timed out, the Last Alert sensor and the alert list
+  went to `unknown` for one poll and then came back, so an automation or notification could
+  fire a second time for an old alert. The last values are now kept until the next good answer,
+  and kept alerts still drop out once they are older than the alert time window.
+
+### Security
+- **Song and playlist names in the card's music panel are shown as text.** Names, links and
+  "added by" values from the shared song library (for example a YouTube or Spotify title) were
+  placed into the panel as HTML. They are now always shown as plain text. Normal names look and
+  work as before.
+
 ## [2.6.77]
 
 ### Fixed
