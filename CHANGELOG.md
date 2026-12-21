@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Noise Level is always a number.** At 60 or above the sensor showed the text
+  `elevated (>=60)` instead of the value, so Home Assistant recorded the whole sensor as text and
+  could not graph it. It now always reports the 0-100 value and keeps statistics; the note is
+  still in the `note` attribute. **If an automation matches the text `elevated (>=60)`, change it
+  to a numeric condition (above 59).**
+- **Mat BPM keeps long-term statistics.** The sensor had a unit but no state class.
+
 ## [2.6.79]
 
 ### Fixed

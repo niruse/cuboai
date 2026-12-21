@@ -1,6 +1,6 @@
 import logging
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -700,6 +700,7 @@ class CuboMatBPMSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"cuboai_mat_bpm_{device_id}"
         self._attr_icon = "mdi:heart-pulse"
         self._attr_native_unit_of_measurement = "bpm"
+        self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def native_value(self):
@@ -1231,14 +1232,18 @@ class CuboHistorySensor(CoordinatorEntity, SensorEntity):
         self._device_id = device_id
         self._baby_name = baby_name
         self._field = field
-        # Kept in the signature and the HISTORY_SENSORS table because it
-        # says which fields are coded numbers rather than measurements;
-        # nothing branches on it now that a number is always reported.
+        # Says which fields are coded numbers (the phrase from the bundled
+        # cuboai-tutk library, tutk/cuboai_sensors.py, is the
+        # state) rather than measurements (the number is the state).
         self._labelled = labelled
         self._attr_name = f"CuboAI {label} {baby_name}"
         self._attr_unique_id = f"cuboai_history_{field}_{device_id}"
         if unit:
             self._attr_native_unit_of_measurement = unit
+        if not labelled:
+            # A measurement must be numeric for Home Assistant to graph it and
+            # keep statistics; without a state class it is recorded as text.
+            self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
     def _reading(self) -> dict:
@@ -1263,6 +1268,13 @@ class CuboHistorySensor(CoordinatorEntity, SensorEntity):
         # The human-readable note the library derives ('in crib' / 'not in
         # crib', 'still' / 'moving', 'recording').
         reading = self._reading
+        if not self._labelled:
+            # A measurement (noise, 0-100) is always its number. The bundled
+            # cuboai-tutk library (tutk/cuboai_sensors.py) annotates a loud
+            # minute with the note "elevated (>=60)"; using
+            # that as the state turned a numeric series into text exactly when
+            # it got loud. The note stays in the attributes.
+            return reading.get("value")
         note = reading.get("note")
         if note:
             # Notes come as "short phrase — longer explanation"; wellbeing's
