@@ -59,6 +59,7 @@ def _install_platform_mocks():
     camera_mod.StreamType = MagicMock()
     sensor_mod = ModuleType("homeassistant.components.sensor")
     sensor_mod.SensorDeviceClass = MagicMock()
+    sensor_mod.SensorStateClass = MagicMock()
     sensor_mod.SensorEntity = object
     coordinator_mod = ModuleType("homeassistant.helpers.update_coordinator")
     coordinator_mod.CoordinatorEntity = _FakeCoordinatorEntity

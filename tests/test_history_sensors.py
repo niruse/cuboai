@@ -107,6 +107,7 @@ def _make_sensor(history, monkeypatch, field="baby_present", labelled=True):
     sens.SensorDeviceClass = types.SimpleNamespace(
         TEMPERATURE="temperature", HUMIDITY="humidity", TIMESTAMP="timestamp", ENUM="enum"
     )
+    sens.SensorStateClass = types.SimpleNamespace(MEASUREMENT="measurement")
     const = types.ModuleType("homeassistant.const")
     const.EntityCategory = types.SimpleNamespace(DIAGNOSTIC="diagnostic", CONFIG="config")
     helpers = types.ModuleType("homeassistant.helpers")
@@ -337,3 +338,66 @@ def test_numeric_field_still_shows_its_number(monkeypatch):
         labelled=False,
     )
     assert s.native_value == 25
+
+
+def test_loud_noise_stays_a_number(monkeypatch):
+    """The bundled cuboai-tutk library (tutk/cuboai_sensors.py) annotates a
+    minute at 60 or above with the note
+    "elevated (>=60)". That note used to become the state, so the sensor read
+    25, 40, then a piece of text exactly when it got loud -- which makes the
+    whole series text to Home Assistant. The number is the state; the note
+    stays in the attributes."""
+    s = _make_sensor(
+        {
+            "noise": {
+                "value": 72,
+                "age_s": 55.0,
+                "available": True,
+                "stale": False,
+                "note": "elevated (>=60)",
+                "ts_utc": None,
+            }
+        },
+        monkeypatch,
+        field="noise",
+        labelled=False,
+    )
+    assert s.native_value == 72
+    assert s.extra_state_attributes["note"] == "elevated (>=60)"
+
+
+def test_noise_is_a_measurement_and_coded_fields_are_not(monkeypatch):
+    """Without a state class Home Assistant records the state as text: no line
+    graph, no statistics. Only the measurement gets one -- a coded field's
+    state is a phrase ('in crib'), and a state class on it would make Home
+    Assistant reject every reading."""
+    noise = _make_sensor({}, monkeypatch, field="noise", labelled=False)
+    assert noise._attr_state_class == "measurement"
+
+    coded = _make_sensor({}, monkeypatch, field="baby_present", labelled=True)
+    assert not hasattr(coded, "_attr_state_class")
+
+
+def test_history_table_marks_only_noise_as_a_measurement(monkeypatch):
+    """The `labelled` flag now decides numeric vs. phrase, so the table is the
+    contract: flipping a coded field to unlabelled would give it a state class
+    it cannot satisfy."""
+    _make_sensor({}, monkeypatch)
+    module = sys.modules["cuboai_pkg.sensor"]
+    unlabelled = {f for f, _, _, labelled in module.HISTORY_SENSORS if not labelled}
+    assert unlabelled == {"noise"}
+
+
+def test_mat_bpm_is_a_numeric_measurement(monkeypatch):
+    """Breaths per minute had a unit but no state class, so it had no
+    long-term statistics."""
+    _make_sensor({}, monkeypatch)
+    module = sys.modules["cuboai_pkg.sensor"]
+
+    class _Coordinator:
+        data = {"cameras": {"DEV1": {"local": {"mat_state": "ready", "mat_bpm": 31}}}}
+
+    s = module.CuboMatBPMSensor(_Coordinator(), "DEV1", "Zuzu")
+    assert s._attr_state_class == "measurement"
+    assert s._attr_native_unit_of_measurement == "bpm"
+    assert s.native_value == 31
