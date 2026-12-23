@@ -2,18 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.6.80]
 
 ### Fixed
 - **Noise Level is always a number.** At 60 or above the sensor showed the text
   `elevated (>=60)` instead of the value, so Home Assistant recorded the whole sensor as text and
   could not graph it. It now always reports the 0-100 value and keeps statistics; the note is
   still in the `note` attribute. **If an automation matches the text `elevated (>=60)`, change it
-  to a numeric condition (above 59).**
+  to a numeric condition (above 59).** Thanks to @stieler-it (#175).
 - **Mat BPM keeps long-term statistics.** The sensor had a unit but no state class.
 - **Mat BPM and Mat Battery are unavailable when no breathing mat is connected.** They stayed
   available and showed `unknown`, because the check for "no mat" compared a word against a
-  number. Mat State is unchanged and still reads `none`.
+  number. Mat State is unchanged and still reads `none`. Thanks to @stieler-it (#176).
 
 ## [2.6.79]
 
