@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
   still in the `note` attribute. **If an automation matches the text `elevated (>=60)`, change it
   to a numeric condition (above 59).**
 - **Mat BPM keeps long-term statistics.** The sensor had a unit but no state class.
+- **Mat BPM and Mat Battery are unavailable when no breathing mat is connected.** They stayed
+  available and showed `unknown`, because the check for "no mat" compared a word against a
+  number. Mat State is unchanged and still reads `none`.
 
 ## [2.6.79]
 

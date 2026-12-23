@@ -685,12 +685,23 @@ class CuboConnectedUsersSensor(CoordinatorEntity, SensorEntity):
         }
 
 
+def _mat_connected(state) -> bool:
+    """Whether the camera reports a breathing mat.
+
+    The bundled cuboai-tutk library (tutk/cuboai_messages.py, parse_mat_info)
+    reports the state as a word: "none", "looking" or "ready". The check used
+    to compare against the number 0, which a word never equals, so the BPM and
+    battery sensors stayed available with no mat and read `unknown`. The 0 is
+    still accepted in case a raw state ever arrives.
+    """
+    return state is not None and state != 0 and state != "none"
+
+
 class CuboMatBPMSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
-        state = cam.get("local", {}).get("mat_state")
-        return state is not None and state != 0
+        return _mat_connected(cam.get("local", {}).get("mat_state"))
 
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
@@ -721,8 +732,9 @@ class CuboMatStateSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
-        state = cam.get("local", {}).get("mat_state")
-        return state is not None and state != 0
+        # "none" is this sensor's own reading for "no mat", so it stays
+        # available whenever the camera answered at all.
+        return cam.get("local", {}).get("mat_state") is not None
 
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
@@ -808,8 +820,7 @@ class CuboMatBatterySensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
-        state = cam.get("local", {}).get("mat_state")
-        return state is not None and state != 0
+        return _mat_connected(cam.get("local", {}).get("mat_state"))
 
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
