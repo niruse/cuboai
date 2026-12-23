@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "installedAt": "2026-12-23T23:35:33.243Z",
+  "files": {
+    "/home/claude/cuboai/.claude/settings.json": {
+      "plugins": [
+        "ruflo-mods@ruflo",
+        "ruflo-swarm@ruflo",
+        "ruflo-console@ruflo",
+        "ruflo-protector@ruflo"
+      ],
+      "marketplace": true,
+      "env": true,
+      "claudeInstalled": []
+    }
+  }
+}

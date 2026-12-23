@@ -29,3 +29,11 @@ Thumbs.db
 # Scripts with sensitive data (API tokens, etc.)
 scripts/
 .venv-test/
+
+# Ruflo local secrets and runtime data
+.env
+.env.local
+.env.*.local
+.claude-flow/data/
+.claude-flow/logs/
+.claude-flow/sessions/
