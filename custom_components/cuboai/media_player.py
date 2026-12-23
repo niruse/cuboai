@@ -914,7 +914,9 @@ class CuboAIMediaPlayer(RestoreEntity, MediaPlayerEntity):
                                     "media_player", "media_stop", {"entity_id": lullaby_entity_id}
                                 )
                             except Exception:
-                                pass
+                                _LOGGER.debug(
+                                    "Could not stop the lullaby player before speaker playback", exc_info=True
+                                )
                     else:
                         _LOGGER.error("Lullaby entity not found")
                     continue
@@ -1183,7 +1185,7 @@ class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
         try:
             await self.coordinator.async_request_refresh()
         except Exception:
-            pass
+            _LOGGER.debug("State refresh after play failed", exc_info=True)
 
     async def async_media_stop(self):
         self._cancel_scheduled_stop()
@@ -1206,7 +1208,7 @@ class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
         try:
             await self.coordinator.async_request_refresh()
         except Exception:
-            pass
+            _LOGGER.debug("State refresh after stop failed", exc_info=True)
 
     async def async_select_source(self, source: str):
         uuid = next((k for k, v in self._catalog.items() if v[1] == source), None)
@@ -1244,7 +1246,7 @@ class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
             try:
                 await self.coordinator.async_request_refresh()
             except Exception:
-                pass
+                _LOGGER.debug("State refresh after source change failed", exc_info=True)
 
     async def async_play_media(self, media_type: str, media_id: str, **kwargs):
         if media_type == MediaType.MUSIC:
@@ -1266,7 +1268,7 @@ class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
             try:
                 await self.coordinator.async_request_refresh()
             except Exception:
-                pass
+                _LOGGER.debug("State refresh after play_media failed", exc_info=True)
 
     async def async_set_volume_level(self, volume: float):
         # HA volume is 0.0 to 1.0, API is 0 to 100. Preserve the running
