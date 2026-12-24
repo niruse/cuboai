@@ -1178,41 +1178,90 @@ class PlaybackReader:
         self._strip_av_ext = _cp._strip_av_ext
         self.vdbg = []          # diagnostic: (unit_len, ks0, ksN, nfrags, fi_off, ts_sec) for 1st video AUs
 
+    # Legacy firmware (e.g. CuboAi 1.0.1761) sends recorded DVR A/V in 56-byte header frames
+    # (0x03=audio, 0x05=video keyframe, 0x07=video P-frame) instead of 64-byte 0x0C frames.
+    # Every header field is shifted -8 bytes vs 0x0C: frag=@38, avlen=@44, idx=@48, payload=@56.
+    _LEGACY_AV_SUBTYPES = (0x03, 0x05, 0x07)
+    _LEGACY_AV_HDR_LEN = 56
+    _LEGACY_AV_EXT_LEN = 8
+    _LEGACY_AV_MAX_PAYLOAD = 1024
+
+    @classmethod
+    def _parse_legacy_av_frame(cls, dec, allow_ext=True):
+        """Parse a legacy 56-byte DVR A/V fragment; return (idx, frag, chunk, ext_stripped) or None.
+
+        Only frames matching the exact expected byte length (56 + avlen, or 64 + avlen when the
+        8-byte extension at [36:44] is present and allowed) are accepted, so non-AV packets with
+        the same opcode byte cannot corrupt the fragment ledger.
+        """
+        ext_stripped = False
+        if dec[29] & 0x08:
+            if not allow_ext or len(dec) < cls._LEGACY_AV_HDR_LEN + cls._LEGACY_AV_EXT_LEN + 1:
+                return None
+            avlen = struct.unpack_from("<H", dec, 52)[0]
+            expected_len = cls._LEGACY_AV_HDR_LEN + cls._LEGACY_AV_EXT_LEN + avlen
+            if not (0 < avlen <= cls._LEGACY_AV_MAX_PAYLOAD) or len(dec) != expected_len:
+                return None
+            dec = dec[:36] + dec[44:]
+            ext_stripped = True
+        else:
+            if len(dec) < cls._LEGACY_AV_HDR_LEN + 1:
+                return None
+            avlen = struct.unpack_from("<H", dec, 44)[0]
+            if not (0 < avlen <= cls._LEGACY_AV_MAX_PAYLOAD) or len(dec) != cls._LEGACY_AV_HDR_LEN + avlen:
+                return None
+        idx = struct.unpack_from("<H", dec, 48)[0]
+        frag = struct.unpack_from("<H", dec, 38)[0]
+        chunk = bytes(dec[cls._LEGACY_AV_HDR_LEN:cls._LEGACY_AV_HDR_LEN + avlen])
+        return idx, frag, chunk, ext_stripped
+
     def feed(self, dec, out):
         """Feed one decoded IOTC frame; append (kind, unit, ts_sec) AUs to `out`."""
-        if len(dec) < 68 or dec[28] != 0x0C:
-            return
-        if dec[14] != self.channel:
-            return                                  # not our playback channel — ignore (live etc.)
-        if self._av_ext and (dec[29] & 0x08):
-            # CUBOAI_AV_EXT (default ON; =0 restores the old drop): byte[29]&0x08 is an 8-byte header EXTENSION at [36:44]
-            # (the camera's 0x0a timing record riding on a data fragment), not a second sub-stream —
-            # proven on LIVE traffic 2026-11-12 (see cuboai_pure._strip_av_ext). The "far band
-            # ~5120+" below is what the standard offsets read when every field is shifted by 8
-            # (5120 = 0x1400). Normalise it and treat it as the ordinary A/V fragment it is. Not yet
-            # verified on a DVR capture — hence the switch; a frame that does not fit the extended
-            # layout exactly comes back unchanged and is dropped below as before.
-            dec = self._strip_av_ext(dec)
-            if not dec[29] & 0x08:
+        if len(dec) < self._LEGACY_AV_HDR_LEN + 1 or dec[14] != self.channel:
+            return                                  # too short or not our playback channel
+        if dec[28] in self._LEGACY_AV_SUBTYPES:
+            parsed = self._parse_legacy_av_frame(dec, allow_ext=self._av_ext)
+            if parsed is None:
+                if (dec[29] & 0x08) and not self._av_ext:
+                    self.sub2 += 1
+                return
+            idx, frag, chunk, ext_stripped = parsed
+            if ext_stripped:
                 self.ext_parsed += 1
-        if dec[58:64] == b"\x00\x00\x00\x00\x00\x00":
-            return                                  # reliable IO/control response, not an AV fragment
-        # DVR channel N MULTIPLEXES two independent reliable streams under one [14]==N: the A/V
-        # stream (byte[29] & 0x08 == 0 — HEVC + AAC share ONE dense frag-seq [46:48] counter, like
-        # live channel 0) and a SEPARATE low-rate sub-stream (byte[29] & 0x08 set — DVR index/timing,
-        # its OWN frag-seq counter in a far band ~5120+, no rendered media). Wire-proven on nat/pure
-        # DVR pcaps: byte[29]&0x08 separates the two frag-seq bands with ZERO crossover. Folding the
-        # second stream into the video ledger makes frag_hi LEAP ~1800 frags, so the whole inter-band
-        # gap reads as phantom holes and the 0x09 SACK requests seqs the camera never sent (0 honored,
-        # the ~11-drop GOP-cascade). Drop it from BOTH reassembly and the ledger (it carries nothing
-        # we render), leaving the A/V frag-seq contiguous so hole-detection targets the REAL losses.
-        if dec[29] & 0x08:
-            self.sub2 += 1
+        elif dec[28] == 0x0C:
+            if len(dec) < 68:
+                return
+            if self._av_ext and (dec[29] & 0x08):
+                # CUBOAI_AV_EXT (default ON; =0 restores the old drop): byte[29]&0x08 is an 8-byte header EXTENSION at [36:44]
+                # (the camera's 0x0a timing record riding on a data fragment), not a second sub-stream —
+                # proven on LIVE traffic 2026-11-12 (see cuboai_pure._strip_av_ext). The "far band
+                # ~5120+" below is what the standard offsets read when every field is shifted by 8
+                # (5120 = 0x1400). Normalise it and treat it as the ordinary A/V fragment it is. Not yet
+                # verified on a DVR capture — hence the switch; a frame that does not fit the extended
+                # layout exactly comes back unchanged and is dropped below as before.
+                dec = self._strip_av_ext(dec)
+                if not dec[29] & 0x08:
+                    self.ext_parsed += 1
+            if dec[58:64] == b"\x00\x00\x00\x00\x00\x00":
+                return                              # reliable IO/control response, not an AV fragment
+            # DVR channel N MULTIPLEXES two independent reliable streams under one [14]==N: the A/V
+            # stream (byte[29] & 0x08 == 0 — HEVC + AAC share ONE dense frag-seq [46:48] counter, like
+            # live channel 0) and a SEPARATE low-rate sub-stream (byte[29] & 0x08 set — DVR index/timing,
+            # its OWN frag-seq counter in a far band ~5120+, no rendered media). Wire-proven on nat/pure
+            # DVR pcaps: byte[29]&0x08 separates the two frag-seq bands with ZERO crossover. Folding the
+            # second stream into the video ledger makes frag_hi LEAP ~1800 frags, so the whole inter-band
+            # gap reads as phantom holes and the 0x09 SACK requests seqs the camera never sent (0 honored,
+            # the ~11-drop GOP-cascade). Drop it from BOTH reassembly and the ledger (it carries nothing
+            # we render), leaving the A/V frag-seq contiguous so hole-detection targets the REAL losses.
+            if dec[29] & 0x08:
+                self.sub2 += 1
+                return
+            idx = struct.unpack("<H", dec[56:58])[0]
+            frag = struct.unpack("<H", dec[46:48])[0]
+            avlen = struct.unpack("<H", dec[52:54])[0]
+            chunk = bytes(dec[64:64 + max(0, avlen)])
+        else:
             return
-        idx = struct.unpack("<H", dec[56:58])[0]
-        frag = struct.unpack("<H", dec[46:48])[0]
-        avlen = struct.unpack("<H", dec[52:54])[0]
-        chunk = bytes(dec[64:64 + max(0, avlen)])
         self.frames += 1
         if self.frag_hi is None or ((frag - self.frag_hi) & 0xFFFF) < 0x8000:
             self.frag_hi = frag                     # advance high-water (skip small backward jitter)
