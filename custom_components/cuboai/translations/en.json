@@ -58,6 +58,7 @@
     "error": {
       "no_cameras_selected": "Select at least one camera to add.",
       "auth_failed": "Authentication failed. Please check your credentials.",
+      "blocked_for_security": "CuboAI's sign-in service blocked this sign-in for security reasons. This is not a wrong password, so resetting it will not help. Wait a while and try again from your home network, without a VPN.",
       "invalid_mfa_code": "Invalid verification code. Please try again.",
       "mfa_code_expired": "Verification code expired. Please restart setup.",
       "mfa_failed": "MFA verification failed. Please try again.",
