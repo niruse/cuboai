@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.81]
+
+### Fixed
+- **A sign-in that CuboAI blocks for security reasons says so.** When the CuboAI sign-in service
+  refused a sign-in with "Unable to login because of security reasons", the form answered
+  "check your credentials", although the password was not the problem. It now says the sign-in
+  was blocked and that resetting the password will not help. The block itself is still being
+  looked into (#179).
+
 ## [2.6.80]
 
 ### Fixed
