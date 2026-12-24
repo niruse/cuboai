@@ -315,6 +315,23 @@ async def test_bad_password_keeps_reauth_form_and_existing_credentials(monkeypat
     flow.hass.config_entries.async_reload.assert_not_called()
 
 
+async def test_sign_in_blocked_for_security_is_not_reported_as_a_wrong_password(monkeypatch):
+    """Cognito's "Unable to login because of security reasons" gets its own message (#179)."""
+    entry = _entry()
+    flow = _flow(entry)
+    await flow.async_step_reauth(entry.data)
+    blocked = ValueError(
+        "An error occurred (NotAuthorizedException) when calling the RespondToAuthChallenge operation: "
+        "Unable to login because of security reasons."
+    )
+    monkeypatch.setattr(config_flow.api, "initiate_user_srp_auth", MagicMock(return_value=({}, None, None, {})))
+    monkeypatch.setattr(config_flow.api, "respond_to_password_verifier", MagicMock(side_effect=blocked))
+    result = await flow.async_step_reauth_confirm({"username": "parent@example.com", "password": "dummy"})
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "blocked_for_security"}
+    assert entry.data["refresh_token"] == "entry-refresh"
+
+
 async def test_startup_persists_rotation_even_when_profile_fetch_is_empty(monkeypatch, tmp_path):
     hass = await _prepare_setup(monkeypatch, tmp_path)
     entry = _entry()

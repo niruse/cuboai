@@ -361,6 +361,16 @@ class CuboAIConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if "SMS QUOTA" in error_str.upper() or "UserLambdaValidationException" in error_str:
                     _LOGGER.warning("CuboAI authentication failed: SMS Quota exceeded.")
                     errors["base"] = "sms_quota_exceeded"
+                elif "security reasons" in error_str.lower():
+                    # CuboAI's sign-in service (AWS Cognito) refused the sign-in itself, with
+                    # "Unable to login because of security reasons". The password was accepted
+                    # as far as it was checked, so "check your credentials" would send the user
+                    # to reset a password that is not the problem (#179).
+                    _LOGGER.warning(
+                        "CuboAI authentication failed: the sign-in service blocked this sign-in for "
+                        "security reasons. This is not a wrong password."
+                    )
+                    errors["base"] = "blocked_for_security"
                 elif (
                     "NotAuthorizedException" in error_str
                     or "InvalidPasswordException" in error_str
