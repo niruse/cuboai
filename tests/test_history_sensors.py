@@ -166,7 +166,7 @@ def test_fresh_reading_is_available_and_uses_the_note(monkeypatch):
         monkeypatch,
     )
     assert s.available is True
-    assert s.native_value == "in crib"
+    assert s.native_value == "in_crib"
     assert s.extra_state_attributes["age_seconds"] == 65.0
 
 
@@ -254,7 +254,7 @@ def test_only_the_never_firing_field_stays_unexposed(monkeypatch):
 def test_a_sentence_note_is_shortened_for_the_state(monkeypatch):
     """wellbeing's note is a full sentence about firmware tinting. A state has
     a 255-character limit and is read at a glance, so only the phrase before
-    the em dash becomes the state; the whole thing stays in attributes."""
+    the em dash decides the state; the whole thing stays in attributes."""
     long_note = "out of crib (caregiver?) — opaque firmware activity bit; app only uses it to tint"
     s = _make_sensor(
         {
@@ -270,7 +270,7 @@ def test_a_sentence_note_is_shortened_for_the_state(monkeypatch):
         monkeypatch,
         field="wellbeing",
     )
-    assert s.native_value == "out of crib (caregiver?)"
+    assert s.native_value == "out_of_crib"
     assert s.extra_state_attributes["note"] == long_note
     assert s.extra_state_attributes["raw_value"] == 0
 
@@ -300,7 +300,7 @@ def test_unlabelled_baby_present_reports_its_number(monkeypatch):
 
 
 def test_a_phrase_still_wins_over_the_number(monkeypatch):
-    """1 and 2 are mapped, and "in crib" is far more use than "1"."""
+    """1 and 2 are mapped, and "in_crib" is far more use than "1"."""
     s = _make_sensor(
         {
             "baby_present": {
@@ -314,7 +314,7 @@ def test_a_phrase_still_wins_over_the_number(monkeypatch):
         },
         monkeypatch,
     )
-    assert s.native_value == "in crib"
+    assert s.native_value == "in_crib"
     assert s.extra_state_attributes["raw_value"] == 1
 
 

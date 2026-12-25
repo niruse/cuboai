@@ -4,6 +4,7 @@ from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEnti
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,7 +65,7 @@ def _set_night_light(uid, account, password, camera_ip, on: bool, brightness: in
     return switched, brightness_set
 
 
-class CuboNightLight(CoordinatorEntity, LightEntity):
+class CuboNightLight(CuboTranslatedEntity, CoordinatorEntity, LightEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -74,7 +75,8 @@ class CuboNightLight(CoordinatorEntity, LightEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Night Light"
+        self._attr_translation_key = "night_light"
+        self._object_id_name = f"{self._baby_name} Night Light"
         self._attr_unique_id = f"cuboai_night_light_{self._device_id}"
         self._attr_icon = "mdi:lightbulb-night"
         self._attr_supported_color_modes = {ColorMode.BRIGHTNESS}

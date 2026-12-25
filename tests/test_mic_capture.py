@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.card_texts import card_texts
+
 CARD = Path(__file__).resolve().parent.parent / "custom_components" / "cuboai" / "www" / "cuboai-card.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -27,7 +29,7 @@ def _src() -> str:
 
 def _helpers() -> str:
     src = _src()
-    return src[src.index("// ── cuboai mic helpers ──") : src.index("// ── end mic helpers ──")]
+    return card_texts() + src[src.index("// ── cuboai mic helpers ──") : src.index("// ── end mic helpers ──")]
 
 
 def _run(script: str, tmp_path) -> dict:

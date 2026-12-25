@@ -72,9 +72,8 @@ function defineCuboaiElement(name, elementClass) {
 // The previous filter required the entity id to both start with
 // `camera.cuboai_` and end with `_local_camera`, and then to contain a
 // "babyName" token derived by string-slicing the speaker's entity id. None of
-// that is guaranteed. camera.py sets only _attr_name ("<baby> Local Camera")
-// and never _attr_has_entity_name, so the object id is whatever Home Assistant
-// composes from the device and entity names — `camera.cuboai_baby_baby_local_camera`
+// that is guaranteed. The object id is whatever Home Assistant composes from
+// the device name and our fixed English one — `camera.cuboai_baby_baby_local_camera`
 // on one install, `camera.baby_local_camera` on another, depending on HA version,
 // device naming and any rename the user has made. HA's "_2" duplicate suffix
 // breaks the endsWith test outright, and the babyName token (the last
@@ -88,6 +87,282 @@ function defineCuboaiElement(name, elementClass) {
 //
 // The device_id attribute is immune to all of it. Note the speaker matcher
 // below already worked this way — the camera was the odd one out.
+// ── The cards' own texts ──
+// English is the key, so the code stays readable, and a text without a translation shows
+// in English. To add a language, add its table here (tests/test_card_translations.py checks
+// that it is complete). The song collections keep their labels next to the songs, below.
+// {name} is filled in; <b>, &amp; and &rarr; stay as they are.
+const CUBOAI_TEXT = {
+  de: {
+    // Picture and recordings
+    'Reconnecting…': 'Verbindung wird wiederhergestellt …',
+    'Connecting…': 'Verbindung wird hergestellt …',
+    'Video player not loaded': 'Videoplayer nicht geladen',
+    'The picture comes from the <b>WebRTC Camera</b> card by AlexxIT, and its code has not loaded in this browser.':
+      'Das Bild kommt von der Karte <b>WebRTC Camera</b> von AlexxIT, und ihr Code wurde in diesem Browser nicht geladen.',
+    'Install <b>WebRTC Camera</b> from HACS, add it under Settings &rarr; Devices &amp; Services, then reload this page.':
+      'Installiere <b>WebRTC Camera</b> über HACS, füge es unter Einstellungen &rarr; Geräte &amp; Dienste hinzu und lade diese Seite neu.',
+    'CuboAI camera unavailable': 'CuboAI-Kamera nicht verfügbar',
+    'No camera entity was found.': 'Es wurde keine Kamera-Entität gefunden.',
+    'No camera entity was found for device {device}.': 'Für das Gerät {device} wurde keine Kamera-Entität gefunden.',
+    'Check Settings &rarr; Devices &amp; Services &rarr; CuboAI (the camera platform may have failed to load), and the Home Assistant log for {message}.':
+      'Prüfe Einstellungen &rarr; Geräte &amp; Dienste &rarr; CuboAI (vielleicht wurde die Kamera-Plattform nicht geladen) und suche im Protokoll von Home Assistant nach {message}.',
+    '● LIVE': '● LIVE',
+    'Live': 'Live',
+    'Loading': 'Lädt',
+    'Playing': 'Aufnahme von',
+    'Go': 'Los',
+    'No CuboAI camera found': 'Keine CuboAI-Kamera gefunden',
+    'No recording entity — reload the integration': 'Keine Entität für Aufnahmen – lade die Integration neu',
+    'Nothing recorded at that moment': 'Zu diesem Zeitpunkt gibt es keine Aufnahme',
+    'Nothing recorded at that moment — try another time': 'Zu diesem Zeitpunkt gibt es keine Aufnahme – versuche einen anderen',
+    'Older than the camera still holds': 'Älter als die Aufnahmen auf der Kamera',
+    'CuboAI Card Error': 'Fehler in der CuboAI-Karte',
+    'CuboAI Card Configuration Error': 'Fehler in der Konfiguration der CuboAI-Karte',
+    'Invalid configuration (config is undefined)': 'Ungültige Konfiguration (config ist nicht definiert)',
+
+    // Two-way audio
+    'Talk': 'Sprechen',
+    'Connecting… tap to cancel': 'Verbindung wird hergestellt … Zum Abbrechen tippen',
+    'Live: tap to stop': 'Live: zum Beenden tippen',
+    'Stopping…': 'Wird beendet …',
+    'Connecting to the camera…': 'Verbindung zur Kamera wird hergestellt …',
+    'Live — speak now. Tap to stop': 'Live – jetzt sprechen. Zum Beenden tippen',
+    'TEST MODE — nothing plays at the camera.': 'TESTMODUS – an der Kamera ist nichts zu hören.',
+    'Tap 🔈 to hear the room.': 'Tippe auf 🔈, um das Zimmer zu hören.',
+    'This browser does not give web pages a microphone.': 'Dieser Browser gibt Webseiten kein Mikrofon frei.',
+    'Two-way audio: no CuboAI camera found for this card.': 'Gegensprechen: Für diese Karte wurde keine CuboAI-Kamera gefunden.',
+    'Microphone access was not allowed (iPhone: Settings › Home Assistant › Microphone).':
+      'Der Zugriff auf das Mikrofon wurde nicht erlaubt (iPhone: Einstellungen › Home Assistant › Mikrofon).',
+    'No microphone found.': 'Kein Mikrofon gefunden.',
+    'Microphone busy (a call or another app is using it).': 'Das Mikrofon ist belegt (durch einen Anruf oder eine andere App).',
+    'Two-way audio: this camera is not set up in Home Assistant.': 'Gegensprechen: Diese Kamera ist in Home Assistant nicht eingerichtet.',
+    "Your Home Assistant user may not use this camera's speaker.": 'Dein Home-Assistant-Benutzer darf den Lautsprecher dieser Kamera nicht verwenden.',
+    'The camera speaker is playing. Stop the music first, then talk.': 'Der Lautsprecher der Kamera spielt gerade. Stoppe zuerst die Musik und sprich dann.',
+    'Someone is already talking through this camera.': 'Über diese Kamera spricht bereits jemand.',
+    'Two-way audio could not start on Home Assistant (see its log).': 'Das Gegensprechen konnte in Home Assistant nicht starten (siehe Protokoll).',
+    'Two-way audio needs the CuboAI integration updated and Home Assistant restarted.':
+      'Für das Gegensprechen muss die CuboAI-Integration aktualisiert und Home Assistant neu gestartet werden.',
+    'Home Assistant did not answer the talk request in time.': 'Home Assistant hat auf die Sprechanfrage nicht rechtzeitig geantwortet.',
+    "Couldn't reach the camera.": 'Die Kamera ist nicht erreichbar.',
+    "The camera didn't accept the talk (it may be busy).": 'Die Kamera hat das Gespräch nicht angenommen (vielleicht ist sie belegt).',
+    'Lost the connection to the camera.': 'Die Verbindung zur Kamera ist abgebrochen.',
+    "The camera didn't start the talk in time.": 'Die Kamera hat das Gespräch nicht rechtzeitig gestartet.',
+    'Two-way audio failed (see the Home Assistant log).': 'Das Gegensprechen ist fehlgeschlagen (siehe Protokoll von Home Assistant).',
+    'Talk stopped: no audio arrived from this device.': 'Gespräch beendet: Von diesem Gerät kam kein Ton an.',
+    'Talk stopped at the time limit.': 'Gespräch beendet: Das Zeitlimit ist erreicht.',
+    'Talk stopped: the connection to Home Assistant dropped.': 'Gespräch beendet: Die Verbindung zu Home Assistant ist abgebrochen.',
+    'Talk stopped: the app went to the background.': 'Gespräch beendet: Die App ist in den Hintergrund gewechselt.',
+    'Talk stopped: another app took the microphone.': 'Gespräch beendet: Eine andere App verwendet das Mikrofon.',
+    'Talk stopped: the phone interrupted the audio (a call or Siri).': 'Gespräch beendet: Das Telefon hat den Ton unterbrochen (Anruf oder Siri).',
+    'TEST MODE was not confirmed by Home Assistant, so nothing was sent.': 'Home Assistant hat den TESTMODUS nicht bestätigt, daher wurde nichts gesendet.',
+    'Talk stopped: Home Assistant is restarting.': 'Gespräch beendet: Home Assistant startet neu.',
+    'Talk stopped: the camera was reloaded in Home Assistant.': 'Gespräch beendet: Die Kamera wurde in Home Assistant neu geladen.',
+    'Talk stopped on the Home Assistant side (see its log).': 'Gespräch von Home Assistant beendet (siehe Protokoll).',
+    'The microphone needs Home Assistant opened over HTTPS. This page is {where}, which browsers block. Open Home Assistant through its https:// address (in the HA app, the home/internal URL too).':
+      'Für das Mikrofon muss Home Assistant über HTTPS geöffnet sein. Diese Seite ist {where}, und dort sperren Browser das Mikrofon. Öffne Home Assistant über die https://-Adresse (in der HA-App auch die interne URL).',
+    'Talk ended ({reason}).': 'Gespräch beendet ({reason}).',
+    'Two-way audio failed: {error}': 'Das Gegensprechen ist fehlgeschlagen: {error}',
+
+    // Music
+    'Now Playing: {title}': 'Es läuft: {title}',
+    'Unknown Song': 'Unbekanntes Lied',
+    'Lullaby': 'Schlaflied',
+    'Lullabies': 'Schlaflieder',
+    'Camera Lullaby': 'Schlaflied der Kamera',
+    'Camera Lullabies': 'Schlaflieder der Kamera',
+    'CuboAI Lullaby': 'CuboAI-Schlaflied',
+    'Song': 'Lied',
+    'Song position': 'Position im Lied',
+    'Volume': 'Lautstärke',
+    'Lullaby volume (the camera\'s own level)': 'Lautstärke des Schlaflieds (in der Kamera eingestellt)',
+    'Song volume (streamed to the speaker)': 'Lautstärke des Lieds (an den Lautsprecher übertragen)',
+    'Paste YouTube or Spotify link...': 'YouTube- oder Spotify-Link einfügen …',
+    'Play': 'Abspielen',
+    'Stop': 'Stopp',
+    'Saved Playlists': 'Gespeicherte Playlists',
+    'No saved playlists yet.': 'Noch keine gespeicherten Playlists.',
+    'No playlists created yet.': 'Noch keine Playlists angelegt.',
+    'All Users': 'Alle Benutzer',
+    'My Playlists': 'Meine Playlists',
+    'My Songs': 'Meine Lieder',
+    'Shuffle: ON': 'Zufall: AN',
+    'Shuffle: OFF': 'Zufall: AUS',
+    'Repeat: OFF': 'Wiederholen: AUS',
+    'Repeat: ALL': 'Wiederholen: ALLE',
+    'Repeat: ONE': 'Wiederholen: EINS',
+    'Cache: ON': 'Cache: AN',
+    'Cache: OFF': 'Cache: AUS',
+    'Save YouTube/Spotify songs to local cache': 'Lieder von YouTube/Spotify lokal zwischenspeichern',
+    'Delete all locally cached songs': 'Alle zwischengespeicherten Lieder löschen',
+    'Delete all locally cached YouTube/Spotify songs?': 'Alle zwischengespeicherten Lieder von YouTube/Spotify löschen?',
+    'Speaker Play Time': 'Wiedergabedauer des Lautsprechers',
+    'Play Time: Infinite': 'Dauer: unbegrenzt',
+    '{n} mins': '{n} Minuten',
+    '1 hour': '1 Stunde',
+    '1.5 hours': '1,5 Stunden',
+    '2 hours': '2 Stunden',
+    'Song Library': 'Liederbibliothek',
+    '1 song': '1 Lied',
+    '{n} songs': '{n} Lieder',
+    'Added by:': 'Hinzugefügt von:',
+    'Play playlist': 'Playlist abspielen',
+    'Edit playlist': 'Playlist bearbeiten',
+    'Delete playlist': 'Playlist löschen',
+    'Play song': 'Lied abspielen',
+    'Edit song': 'Lied bearbeiten',
+    'Delete song': 'Lied löschen',
+    'Add': 'Hinzufügen',
+    'Add to Playlist': 'Zur Playlist hinzufügen',
+    'New Playlist...': 'Neue Playlist …',
+    'Create': 'Erstellen',
+    'Cancel': 'Abbrechen',
+    'Close': 'Schließen',
+    'Prev': 'Zurück',
+    'Next': 'Weiter',
+    'Page {page} of {pages}': 'Seite {page} von {pages}',
+    '+ Add Song': '+ Lied hinzufügen',
+    'Add Song': 'Lied hinzufügen',
+    'Add Song to Library': 'Lied zur Bibliothek hinzufügen',
+    'Add New Song to Library': 'Neues Lied zur Bibliothek hinzufügen',
+    'Edit Song in Library': 'Lied in der Bibliothek bearbeiten',
+    'Save': 'Speichern',
+    'Save Changes': 'Änderungen speichern',
+    'Song Name': 'Name des Lieds',
+    'YouTube or Spotify Link': 'YouTube- oder Spotify-Link',
+    'This link is a playlist. Add:': 'Dieser Link ist eine Playlist. Hinzufügen:',
+    'The playlist as one item (plays all its songs)': 'Die Playlist als einen Eintrag (spielt alle ihre Lieder)',
+    'Its songs, each one on its own': 'Ihre Lieder, jedes einzeln',
+    'Library only': 'Nur Bibliothek',
+    'Library + a new saved playlist': 'Bibliothek + neue gespeicherte Playlist',
+    'Library + playlist "{name}"': 'Bibliothek + Playlist „{name}“',
+    'Reading…': 'Wird gelesen …',
+    'Could not read the playlist: {error}': 'Die Playlist konnte nicht gelesen werden: {error}',
+    'Please enter a valid YouTube URL (e.g. containing youtube.com or youtu.be).': 'Bitte gib eine gültige YouTube-URL ein (z. B. mit youtube.com oder youtu.be).',
+    'Please enter a valid Spotify URL (e.g. containing spotify.com).': 'Bitte gib eine gültige Spotify-URL ein (z. B. mit spotify.com).',
+    'Search song name...': 'Lied suchen …',
+    'All Categories': 'Alle Kategorien',
+    'Song collections': 'Liedersammlungen',
+    'User Added': 'Selbst hinzugefügt',
+    'Newest First': 'Neueste zuerst',
+    'Oldest First': 'Älteste zuerst',
+    'Name (A-Z)': 'Name (A–Z)',
+    'Name (Z-A)': 'Name (Z–A)',
+    'Error rendering songs: {error}': 'Fehler beim Anzeigen der Lieder: {error}',
+
+    // Visual editor
+    'Select Camera:': 'Kamera auswählen:',
+    'Auto-Detect (First Camera)': 'Automatisch (erste Kamera)',
+    'No CuboAI cameras found': 'Keine CuboAI-Kameras gefunden',
+    'Initial Audio State:': 'Ton beim Öffnen:',
+    'Remember Last State (Default)': 'Letzten Zustand merken (Standard)',
+    'Always Start Muted': 'Immer stumm starten',
+    'Always Start Unmuted': 'Immer mit Ton starten',
+    'Default Song Filter:': 'Standardfilter für Lieder:',
+    'Default Playlist Filter:': 'Standardfilter für Playlists:',
+    'Card Sections:': 'Bereiche der Karte:',
+    'Temperature / humidity badge on the video': 'Temperatur und Luftfeuchtigkeit im Video anzeigen',
+    'Sleep-mat BPM badge on the video': 'BPM der Schlafmatte im Video anzeigen',
+    'Lullabies &amp; music section below the video': 'Schlaflieder &amp; Musik unter dem Video anzeigen',
+    'Timestamp badge (freezes and turns red when the stream stalls)': 'Uhrzeit im Video anzeigen (bleibt stehen und wird rot, wenn das Bild hängt)',
+    'Badges auto-hide when their sensor has no data (mat / thermometer are optional accessories).':
+      'Anzeigen ohne Sensordaten werden ausgeblendet (Matte und Thermometer sind optionales Zubehör).',
+    'Song collections:': 'Liedersammlungen:',
+    'Show the built-in song collections in the music library': 'Mitgelieferte Liedersammlungen in der Bibliothek anzeigen',
+    'Languages (instrumental songs always show):': 'Sprachen (Instrumentalmusik wird immer angezeigt):',
+    'Styles:': 'Stile:',
+    'Shown first:': 'Zuerst anzeigen:',
+    'Microphone:': 'Mikrofon:',
+    "Mute the room's sound on this device while talking": 'Ton aus dem Zimmer auf diesem Gerät beim Sprechen stummschalten',
+    'Off: talking leaves the speaker as it is. On: the sound comes back when you stop.':
+      'Aus: Der Ton bleibt beim Sprechen, wie er ist. An: Der Ton kommt zurück, wenn du fertig bist.',
+    'Video Compatibility:': 'Video-Kompatibilität:',
+    'Transcode this camera to H.264 (needed for HomeKit / HLS with H.265 cameras like Cubo 3)':
+      'Diese Kamera in H.264 umwandeln (für HomeKit / HLS nötig bei H.265-Kameras wie der Cubo 3)',
+    'Only enable for H.265/HEVC cameras that fail in HomeKit or the HA stream view. Uses extra CPU; leave off for native-H.264 cameras (Cubo 2). Applies to the whole integration, not just this card.':
+      'Nur für H.265/HEVC-Kameras einschalten, die in HomeKit oder der Stream-Ansicht von HA nicht funktionieren. Braucht zusätzliche Rechenleistung; bei Kameras mit H.264 (Cubo 2) ausgeschaltet lassen. Gilt für die ganze Integration, nicht nur für diese Karte.',
+    'Saved — reloading the integration to apply the stream change…': 'Gespeichert – die Integration wird neu geladen, um den Stream umzustellen …',
+    'Song Cache:': 'Zwischenspeicher für Lieder:',
+    'Clear Song Cache': 'Zwischenspeicher leeren',
+    'Cache cleared ✓': 'Zwischenspeicher geleert ✓',
+    'These are global settings — they apply to all cameras and all CuboAI cards.':
+      'Diese Einstellungen gelten für alle Kameras und alle CuboAI-Karten.',
+    'Note: By default, the card will automatically find and display the first camera on your account. Use the dropdown above if you have multiple cameras and want to pin this card to a specific one.':
+      'Hinweis: Normalerweise zeigt die Karte automatisch die erste Kamera deines Kontos. Hast du mehrere Kameras, kannst du oben eine bestimmte auswählen.',
+
+    // Timeline card
+    "cuboai-timeline-card: 'rows' is required": "cuboai-timeline-card: 'rows' fehlt",
+    "cuboai-timeline-card: an 'events' row needs an 'entity'": "cuboai-timeline-card: eine Zeile mit 'events' braucht eine 'entity'",
+    'History unavailable': 'Verlauf nicht verfügbar',
+    '{h}h': '{h} h',
+    '{h}h {m}m': '{h} h {m} min',
+    '{m}m': '{m} min',
+    'photo': 'Foto',
+    'sensor not found': 'Sensor nicht gefunden',
+    'No entity named {entity}': 'Es gibt keine Entität namens {entity}',
+    '1 recent alert': '1 aktueller Alarm',
+    '{n} recent alerts': '{n} aktuelle Alarme',
+    'Only the most recent alerts the integration keeps are available.': 'Es sind nur die neuesten Alarme verfügbar, die die Integration aufbewahrt.',
+    'No history returned for this window.': 'Für diesen Zeitraum gibt es keinen Verlauf.',
+    'Nothing recorded in this window.': 'In diesem Zeitraum wurde nichts aufgezeichnet.',
+    'Tap a bar or a marker for detail, or an icon for the sensor.': 'Tippe für Details auf einen Balken oder eine Markierung, oder auf ein Symbol für den Sensor.',
+    'Tap a bar for its times, or an icon for the sensor.': 'Tippe auf einen Balken für die Uhrzeiten, oder auf ein Symbol für den Sensor.',
+    // Alert types as the timeline names them (CUBO_ALERT_NOT_IN_BED -> Not in bed)
+    'Alert': 'Alarm',
+    'Not in bed': 'Nicht im Bett',
+    'Baby detected': 'Baby erkannt',
+    'Face cover': 'Gesicht bedeckt',
+    'Cry': 'Weinen',
+    'Cough': 'Husten',
+    'Temperature': 'Temperatur',
+    'Unknown': 'Unbekannt',
+
+    // Card picker
+    'Zero-config CuboAI Live View with Two-Way Audio': 'CuboAI-Livebild mit Gegensprechen, ohne Konfiguration',
+    'One row per sensor, all on a single shared time axis.': 'Eine Zeile pro Sensor, alle auf einer gemeinsamen Zeitachse.',
+  },
+};
+
+// The language of the user's profile, from the last `hass` a card was given. Before the
+// first one (a configuration error, the card picker), the page's own language.
+let cuboaiTextLang = null;
+
+function cuboaiBaseLang(tag) {
+  return String(tag || '').toLowerCase().split(/[-_]/)[0];
+}
+
+function cuboaiSetLanguage(hass) {
+  const tag = hass && ((hass.locale && hass.locale.language) || hass.language);
+  if (tag) cuboaiTextLang = cuboaiBaseLang(tag);
+}
+
+function cuboaiTextTable() {
+  const page = typeof document !== 'undefined' && document.documentElement && document.documentElement.lang;
+  const lang = cuboaiTextLang || cuboaiBaseLang(page);
+  return Object.prototype.hasOwnProperty.call(CUBOAI_TEXT, lang) ? { lang, texts: CUBOAI_TEXT[lang] } : null;
+}
+
+function cuboaiT(text, vars) {
+  const table = cuboaiTextTable();
+  const s = table && Object.prototype.hasOwnProperty.call(table.texts, text) ? table.texts[text] : text;
+  if (!vars) return s;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+}
+
+// The locale for dates and times: the browser's own, as ever ([]), unless the card is shown
+// translated in a browser of another language -- "Fri" would then stand in a German card.
+function cuboaiDateLocale() {
+  const table = cuboaiTextTable();
+  if (!table) return [];
+  const browser = typeof navigator !== 'undefined' ? navigator.language : '';
+  return cuboaiBaseLang(browser) === table.lang ? [] : table.lang;
+}
+
+function cuboaiRepeatText(mode) {
+  return mode === 'all' ? cuboaiT('Repeat: ALL') : mode === 'one' ? cuboaiT('Repeat: ONE') : cuboaiT('Repeat: OFF');
+}
+// ── end of the cards' own texts ──
+
 // Built-in song collections: ready-made YouTube songs by style and language, shown in the music
 // library next to the camera lullabies. Each link was opened and checked (title, channel, length,
 // playable, family-safe) before it went in. Generated from tools/song_collections.json by
@@ -233,24 +508,24 @@ const CUBOAI_SONG_COLLECTIONS = [
 // END CUBOAI_SONG_COLLECTIONS
 
 const CUBOAI_SONG_STYLES = [
-  { key: 'sleep', icon: 'mdi:weather-night', label: { he: 'שינה', en: 'Sleep', ru: 'Сон' } },
-  { key: 'morning', icon: 'mdi:weather-sunny', label: { he: 'בוקר ופעילות', en: 'Morning & play', ru: 'Утро и игры' } },
-  { key: 'baby', icon: 'mdi:baby-face-outline', label: { he: 'שירי תינוקות', en: 'Baby songs', ru: 'Детские песни' } },
-  { key: 'calm', icon: 'mdi:piano', label: { he: 'מוזיקה רגועה', en: 'Calm music', ru: 'Спокойная музыка' } },
-  { key: 'noise', icon: 'mdi:waves', label: { he: 'רעש לבן וטבע', en: 'White noise', ru: 'Белый шум' } },
+  { key: 'sleep', icon: 'mdi:weather-night', label: { he: 'שינה', en: 'Sleep', ru: 'Сон', de: 'Schlafen' } },
+  { key: 'morning', icon: 'mdi:weather-sunny', label: { he: 'בוקר ופעילות', en: 'Morning & play', ru: 'Утро и игры', de: 'Morgen & Spielen' } },
+  { key: 'baby', icon: 'mdi:baby-face-outline', label: { he: 'שירי תינוקות', en: 'Baby songs', ru: 'Детские песни', de: 'Babylieder' } },
+  { key: 'calm', icon: 'mdi:piano', label: { he: 'מוזיקה רגועה', en: 'Calm music', ru: 'Спокойная музыка', de: 'Ruhige Musik' } },
+  { key: 'noise', icon: 'mdi:waves', label: { he: 'רעש לבן וטבע', en: 'White noise', ru: 'Белый шум', de: 'Weißes Rauschen' } },
 ];
 
 const CUBOAI_SONG_LANGS = [
-  { key: 'all', label: { he: 'הכול', en: 'All', ru: 'Все' } },
-  { key: 'he', label: { he: 'עברית', en: 'Hebrew', ru: 'Иврит' } },
-  { key: 'en', label: { he: 'אנגלית', en: 'English', ru: 'Английский' } },
-  { key: 'ru', label: { he: 'רוסית', en: 'Russian', ru: 'Русский' } },
+  { key: 'all', label: { he: 'הכול', en: 'All', ru: 'Все', de: 'Alle' } },
+  { key: 'he', label: { he: 'עברית', en: 'Hebrew', ru: 'Иврит', de: 'Hebräisch' } },
+  { key: 'en', label: { he: 'אנגלית', en: 'English', ru: 'Английский', de: 'Englisch' } },
+  { key: 'ru', label: { he: 'רוסית', en: 'Russian', ru: 'Русский', de: 'Russisch' } },
 ];
 
-// The UI language for the collection labels: Hebrew, Russian, else English.
+// The UI language for the collection labels: Hebrew, Russian, German, else English.
 function cuboaiUiLang(hass) {
   const l = String((hass && (hass.locale && hass.locale.language || hass.language)) || 'en').toLowerCase();
-  return l.startsWith('he') || l.startsWith('iw') ? 'he' : l.startsWith('ru') ? 'ru' : 'en';
+  return l.startsWith('he') || l.startsWith('iw') ? 'he' : l.startsWith('ru') ? 'ru' : /^de\b/.test(l) ? 'de' : 'en';
 }
 
 // Songs of one style, in one language ('all' = every language), matching a search text.
@@ -382,6 +657,7 @@ function cuboaiNowSourceText(info, ui) {
     he: { from: 'מתוך', song: 'שיר', of: 'מתוך', next: 'הבא' },
     en: { from: 'From', song: 'song', of: 'of', next: 'Next' },
     ru: { from: 'Из', song: 'песня', of: 'из', next: 'Далее' },
+    de: { from: 'Aus', song: 'Lied', of: 'von', next: 'Danach' },
   }[ui] || { from: 'From', song: 'song', of: 'of', next: 'Next' };
   let s = `${w.from}: ${info.label} · ${w.song} ${info.pos} ${w.of} ${info.total}`;
   if (info.next.length) s += ` — ${w.next}: ${info.next.join(', ')}`;
@@ -491,8 +767,8 @@ function cuboaiCameraDeviceId(found) {
 // Matched on attributes, never on the entity id: `dvr` marks it and
 // `device_id` pairs it. Issue #89 was this exact mistake made the other way
 // round -- a card that tested `entityId.startsWith('camera.cuboai_')` matched
-// nothing on any install, because the backend never sets
-// `_attr_has_entity_name`, so the id is `camera.<baby>_recording`.
+// nothing on installs where the id is `camera.<baby>_recording`, without the
+// device's name in front.
 function cuboaiFindRecordingState(hass, deviceId) {
   if (!hass || !hass.states) return null;
   const shaped = [];
@@ -683,7 +959,7 @@ function cuboaiBridgeGap(video, deviceId) {
   canvas.style.cssText = 'position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; display: none;';
   const work = doc.createElement('canvas');   // copies land here first, and are checked
   const label = doc.createElement('div');
-  label.textContent = 'Reconnecting…';
+  label.textContent = cuboaiT('Reconnecting…');
   label.style.cssText = 'position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 1; padding: 3px 10px; border-radius: 10px; background: rgba(0,0,0,0.55); color: #fff; font: 12px/1.4 sans-serif; pointer-events: none; display: none;';
   host.insertBefore(canvas, video.nextSibling);
   // The canvas pans and zooms with the video (it sits in the digital-zoom
@@ -877,14 +1153,14 @@ function cuboaiBridgeGap(video, deviceId) {
       // (WebRTC at home, within a second) is no reconnect to announce.
       if (!st.gap || st.firstAt) return;
       if (reconnecting()) {
-        label.textContent = 'Reconnecting…';
+        label.textContent = cuboaiT('Reconnecting…');
         label.style.display = 'block';
         return;
       }
       st.opening = true;
       st.labelTimer = setTimeout(() => {
         if (!st.gap || st.firstAt) return;
-        label.textContent = reconnecting() ? 'Reconnecting…' : 'Connecting…';
+        label.textContent = reconnecting() ? cuboaiT('Reconnecting…') : cuboaiT('Connecting…');
         label.style.display = 'block';
       }, CUBOAI_BRIDGE_OPEN_LABEL_MS - CUBOAI_BRIDGE_LABEL_MS);
     }, CUBOAI_BRIDGE_LABEL_MS);
@@ -1630,11 +1906,9 @@ function cuboaiWatchForPlayer(card, registry = customElements, doc = document) {
     const el = doc.createElement('div');
     el.style.cssText = 'background: #fee; border: 1px solid #fcc; color: #c00; padding: 15px; border-radius: 8px;';
     el.innerHTML =
-      `<h3>Video player not loaded</h3>` +
-      `<p>The picture comes from the <b>WebRTC Camera</b> card by AlexxIT, and its code has not loaded ` +
-      `in this browser.</p>` +
-      `<p>Install <b>WebRTC Camera</b> from HACS, add it under Settings &rarr; Devices &amp; Services, ` +
-      `then reload this page.</p>`;
+      `<h3>${cuboaiT('Video player not loaded')}</h3>` +
+      `<p>${cuboaiT('The picture comes from the <b>WebRTC Camera</b> card by AlexxIT, and its code has not loaded in this browser.')}</p>` +
+      `<p>${cuboaiT('Install <b>WebRTC Camera</b> from HACS, add it under Settings &rarr; Devices &amp; Services, then reload this page.')}</p>`;
     card._noPlayerEl = el;
     // Where the picture would be: above the scrub bar, so the badges sit on it.
     const bar = card.dvrBar && card.dvrBar.parentNode === card ? card.dvrBar : null;
@@ -1818,18 +2092,18 @@ const CUBOAI_MIC_ALIAS = {
 // when the page is not secure. '' means "say nothing" (the user's own stop).
 function cuboaiMicErrorText(errOrCode, where) {
   if (errOrCode === 'insecure') {
-    return 'The microphone needs Home Assistant opened over HTTPS. This page is ' + (where || 'http://…') +
-      ', which browsers block. Open Home Assistant through its https:// address (in the HA app, the ' +
-      'home/internal URL too).';
+    return cuboaiT('The microphone needs Home Assistant opened over HTTPS. This page is {where}, which browsers block. ' +
+      'Open Home Assistant through its https:// address (in the HA app, the home/internal URL too).',
+      { where: where || 'http://…' });
   }
   const e = errOrCode || {};
   // A DOMException also has a numeric legacy `code`; only a string code is
   // Home Assistant's, otherwise the exception's name decides.
   const key = typeof e === 'string' ? e : (typeof e.code === 'string' ? e.code : e.name);
   const k = CUBOAI_MIC_ALIAS[key] || key;
-  if (typeof k === 'string' && Object.prototype.hasOwnProperty.call(CUBOAI_MIC_TEXT, k)) return CUBOAI_MIC_TEXT[k];
-  if (typeof e === 'string') return `Talk ended (${e}).`;
-  return 'Two-way audio failed: ' + (e.message || key || String(errOrCode));
+  if (typeof k === 'string' && Object.prototype.hasOwnProperty.call(CUBOAI_MIC_TEXT, k)) return cuboaiT(CUBOAI_MIC_TEXT[k]);
+  if (typeof e === 'string') return cuboaiT('Talk ended ({reason}).', { reason: e });
+  return cuboaiT('Two-way audio failed: {error}', { error: e.message || key || String(errOrCode) });
 }
 
 // The capture tap, loaded into the AudioContext from a Blob URL: copies
@@ -2057,6 +2331,7 @@ class CuboAICameraCardEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    cuboaiSetLanguage(hass);
     if (!this._rendered) {
       this._rendered = true;
       this.render();
@@ -2071,141 +2346,144 @@ class CuboAICameraCardEditor extends HTMLElement {
       if (entity_id.startsWith('media_player.') && entity_id.endsWith('_speaker')) {
         const state = this._hass.states[entity_id];
         if (state.attributes && state.attributes.device_id) {
-          const name = state.attributes.friendly_name || entity_id;
-          cameras.push({ entity_id, name: name.replace(' Speaker', ''), deviceId: state.attributes.device_id });
+          // The device's name: the entity's own ends in a translated "Speaker".
+          const entry = this._hass.entities && this._hass.entities[entity_id];
+          const device = entry && this._hass.devices && this._hass.devices[entry.device_id];
+          const name = (device && (device.name_by_user || device.name))
+            || (state.attributes.friendly_name || entity_id).replace(' Speaker', '');
+          cameras.push({ entity_id, name, deviceId: state.attributes.device_id });
         }
       }
     }
 
-    let optionsHtml = '<option value="">Auto-Detect (First Camera)</option>';
+    let optionsHtml = `<option value="">${cuboaiT('Auto-Detect (First Camera)')}</option>`;
     optionsHtml += cameras.map(cam => 
       `<option value="${cam.deviceId}">${cam.name}</option>`
     ).join('');
 
     if (cameras.length === 0) {
-      optionsHtml = `<option value="" disabled>No CuboAI cameras found</option>`;
+      optionsHtml = `<option value="" disabled>${cuboaiT('No CuboAI cameras found')}</option>`;
     }
 
     this.innerHTML = `
       <div class="card-config">
-        <label for="camera-select" style="display: block; font-weight: 500; margin-bottom: 8px;">Select Camera:</label>
+        <label for="camera-select" style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Select Camera:')}</label>
         <select id="camera-select" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color, #000); margin-bottom: 16px;">
           ${optionsHtml}
         </select>
         
-        <label for="mute-select" style="display: block; font-weight: 500; margin-bottom: 8px;">Initial Audio State:</label>
+        <label for="mute-select" style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Initial Audio State:')}</label>
         <select id="mute-select" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color, #000); margin-bottom: 16px;">
-          <option value="remember">Remember Last State (Default)</option>
-          <option value="muted">Always Start Muted</option>
-          <option value="unmuted">Always Start Unmuted</option>
+          <option value="remember">${cuboaiT('Remember Last State (Default)')}</option>
+          <option value="muted">${cuboaiT('Always Start Muted')}</option>
+          <option value="unmuted">${cuboaiT('Always Start Unmuted')}</option>
         </select>
 
-        <label for="song-filter-select" style="display: block; font-weight: 500; margin-bottom: 8px;">Default Song Filter:</label>
+        <label for="song-filter-select" style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Default Song Filter:')}</label>
         <select id="song-filter-select" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color, #000); margin-bottom: 16px;">
-          <option value="all">All Users</option>
-          <option value="me">My Songs</option>
+          <option value="all">${cuboaiT('All Users')}</option>
+          <option value="me">${cuboaiT('My Songs')}</option>
         </select>
         
-        <label for="playlist-filter-select" style="display: block; font-weight: 500; margin-bottom: 8px;">Default Playlist Filter:</label>
+        <label for="playlist-filter-select" style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Default Playlist Filter:')}</label>
         <select id="playlist-filter-select" style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color, #000);">
-          <option value="all">All Users</option>
-          <option value="me">My Playlists</option>
+          <option value="all">${cuboaiT('All Users')}</option>
+          <option value="me">${cuboaiT('My Playlists')}</option>
         </select>
 
         <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color, #eee);">
-          <label style="display: block; font-weight: 500; margin-bottom: 8px;">Card Sections:</label>
+          <label style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Card Sections:')}</label>
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer;">
             <input type="checkbox" id="show-env-toggle">
-            <span>Temperature / humidity badge on the video</span>
+            <span>${cuboaiT('Temperature / humidity badge on the video')}</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer;">
             <input type="checkbox" id="show-mat-toggle">
-            <span>Sleep-mat BPM badge on the video</span>
+            <span>${cuboaiT('Sleep-mat BPM badge on the video')}</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer;">
             <input type="checkbox" id="show-music-toggle">
-            <span>Lullabies &amp; music section below the video</span>
+            <span>${cuboaiT('Lullabies &amp; music section below the video')}</span>
           </label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="show-timestamp-toggle">
-            <span>Timestamp badge (freezes and turns red when the stream stalls)</span>
+            <span>${cuboaiT('Timestamp badge (freezes and turns red when the stream stalls)')}</span>
           </label>
           <p style="color: var(--secondary-text-color); font-size: 12px; margin-top: 8px;">
-            Badges auto-hide when their sensor has no data (mat / thermometer are optional accessories).
+            ${cuboaiT('Badges auto-hide when their sensor has no data (mat / thermometer are optional accessories).')}
           </p>
         </div>
 
         <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color, #eee);">
-          <label style="display: block; font-weight: 500; margin-bottom: 8px;">Song collections:</label>
+          <label style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Song collections:')}</label>
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer;">
             <input type="checkbox" id="show-collections-toggle">
-            <span>Show the built-in song collections in the music library</span>
+            <span>${cuboaiT('Show the built-in song collections in the music library')}</span>
           </label>
-          <div style="font-size: 13px; margin-bottom: 4px;">Languages (instrumental songs always show):</div>
+          <div style="font-size: 13px; margin-bottom: 4px;">${cuboaiT('Languages (instrumental songs always show):')}</div>
           <div id="collection-langs" style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px;">
             ${CUBOAI_SONG_LANGS.filter(l => l.key !== 'all').map(l => `
               <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
-                <input type="checkbox" class="collection-lang-check" data-key="${l.key}"><span>${l.label.en}</span>
+                <input type="checkbox" class="collection-lang-check" data-key="${l.key}"><span>${l.label[cuboaiUiLang(this._hass)]}</span>
               </label>`).join('')}
           </div>
-          <div style="font-size: 13px; margin-bottom: 4px;">Styles:</div>
+          <div style="font-size: 13px; margin-bottom: 4px;">${cuboaiT('Styles:')}</div>
           <div id="collection-styles" style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px;">
             ${CUBOAI_SONG_STYLES.map(s => `
               <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
-                <input type="checkbox" class="collection-style-check" data-key="${s.key}"><span>${s.label.en}</span>
+                <input type="checkbox" class="collection-style-check" data-key="${s.key}"><span>${s.label[cuboaiUiLang(this._hass)]}</span>
               </label>`).join('')}
           </div>
-          <label style="display: block; font-size: 13px; margin-bottom: 4px;">Shown first:</label>
+          <label style="display: block; font-size: 13px; margin-bottom: 4px;">${cuboaiT('Shown first:')}</label>
           <div style="display: flex; gap: 8px;">
             <select id="collection-default-style" style="flex: 1;">
-              ${CUBOAI_SONG_STYLES.map(s => `<option value="${s.key}">${s.label.en}</option>`).join('')}
+              ${CUBOAI_SONG_STYLES.map(s => `<option value="${s.key}">${s.label[cuboaiUiLang(this._hass)]}</option>`).join('')}
             </select>
             <select id="collection-default-lang" style="flex: 1;">
-              ${CUBOAI_SONG_LANGS.map(l => `<option value="${l.key}">${l.label.en}</option>`).join('')}
+              ${CUBOAI_SONG_LANGS.map(l => `<option value="${l.key}">${l.label[cuboaiUiLang(this._hass)]}</option>`).join('')}
             </select>
           </div>
         </div>
 
         <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color, #eee);">
-          <label style="display: block; font-weight: 500; margin-bottom: 8px;">Microphone:</label>
+          <label style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Microphone:')}</label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="talk-mute-toggle">
-            <span>Mute the room's sound on this device while talking</span>
+            <span>${cuboaiT('Mute the room\'s sound on this device while talking')}</span>
           </label>
           <p style="color: var(--secondary-text-color); font-size: 12px; margin-top: 8px;">
-            Off: talking leaves the speaker as it is. On: the sound comes back when you stop.
+            ${cuboaiT('Off: talking leaves the speaker as it is. On: the sound comes back when you stop.')}
           </p>
         </div>
 
         <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color, #eee);">
-          <label style="display: block; font-weight: 500; margin-bottom: 8px;">Video Compatibility:</label>
+          <label style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Video Compatibility:')}</label>
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
             <input type="checkbox" id="h264-toggle">
-            <span>Transcode this camera to H.264 (needed for HomeKit / HLS with H.265 cameras like Cubo 3)</span>
+            <span>${cuboaiT('Transcode this camera to H.264 (needed for HomeKit / HLS with H.265 cameras like Cubo 3)')}</span>
           </label>
           <p id="h264-help" style="color: var(--secondary-text-color); font-size: 12px; margin-top: 8px;">
-            Only enable for H.265/HEVC cameras that fail in HomeKit or the HA stream view. Uses extra CPU; leave off for native-H.264 cameras (Cubo 2). Applies to the whole integration, not just this card.
+            ${cuboaiT('Only enable for H.265/HEVC cameras that fail in HomeKit or the HA stream view. Uses extra CPU; leave off for native-H.264 cameras (Cubo 2). Applies to the whole integration, not just this card.')}
           </p>
         </div>
 
         <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--divider-color, #eee);">
-          <label style="display: block; font-weight: 500; margin-bottom: 8px;">Song Cache:</label>
+          <label style="display: block; font-weight: 500; margin-bottom: 8px;">${cuboaiT('Song Cache:')}</label>
           <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer;">
             <input type="checkbox" id="cache-toggle">
-            <span>Save YouTube/Spotify songs to local cache</span>
+            <span>${cuboaiT('Save YouTube/Spotify songs to local cache')}</span>
           </label>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <button id="clear-cache-btn" style="padding: 8px 14px; border-radius: 4px; border: none; background: var(--error-color, #f44336); color: white; font-weight: 500; cursor: pointer;">Clear Song Cache</button>
+            <button id="clear-cache-btn" style="padding: 8px 14px; border-radius: 4px; border: none; background: var(--error-color, #f44336); color: white; font-weight: 500; cursor: pointer;">${cuboaiT('Clear Song Cache')}</button>
             <span id="clear-cache-status" style="font-size: 12px; color: var(--secondary-text-color);"></span>
           </div>
           <p style="color: var(--secondary-text-color); font-size: 12px; margin-top: 8px;">
-            These are global settings — they apply to all cameras and all CuboAI cards.
+            ${cuboaiT('These are global settings — they apply to all cameras and all CuboAI cards.')}
           </p>
         </div>
 
         <p style="color: var(--secondary-text-color); font-size: 12px; margin-top: 12px;">
-          Note: By default, the card will automatically find and display the first camera on your account.
-          Use the dropdown above if you have multiple cameras and want to pin this card to a specific one.
+          ${cuboaiT('Note: By default, the card will automatically find and display the first camera on your account. Use the dropdown above if you have multiple cameras and want to pin this card to a specific one.')}
         </p>
       </div>
     `;
@@ -2301,7 +2579,7 @@ class CuboAICameraCardEditor extends HTMLElement {
             enabled: h264Toggle.checked,
           });
           const help = this.querySelector('#h264-help');
-          if (help) help.textContent = 'Saved — reloading the integration to apply the stream change…';
+          if (help) help.textContent = cuboaiT('Saved — reloading the integration to apply the stream change…');
         });
       } else {
         h264Toggle.disabled = true;
@@ -2312,10 +2590,10 @@ class CuboAICameraCardEditor extends HTMLElement {
     const clearCacheStatus = this.querySelector('#clear-cache-status');
     if (clearCacheBtn) {
       clearCacheBtn.addEventListener('click', () => {
-        if (this._hass && window.confirm('Delete all locally cached YouTube/Spotify songs?')) {
+        if (this._hass && window.confirm(cuboaiT('Delete all locally cached YouTube/Spotify songs?'))) {
           this._hass.callService('cuboai', 'clear_youtube_cache', {});
           if (clearCacheStatus) {
-            clearCacheStatus.textContent = 'Cache cleared ✓';
+            clearCacheStatus.textContent = cuboaiT('Cache cleared ✓');
             setTimeout(() => { clearCacheStatus.textContent = ''; }, 4000);
           }
         }
@@ -2440,10 +2718,10 @@ class CuboAICameraCard extends HTMLElement {
     if (!b) return;
     const st = this._micState || 'idle';
     const [icon, bg, label] = {
-      idle: ['mdi:microphone-off', 'rgba(0, 0, 0, 0.5)', 'Talk'],
-      connecting: ['mdi:microphone', 'rgba(255, 160, 0, 0.9)', 'Connecting… tap to cancel'],
-      live: ['mdi:microphone', 'rgba(220, 53, 69, 0.9)', 'Live: tap to stop'],
-      stopping: ['mdi:microphone-off', 'rgba(0, 0, 0, 0.35)', 'Stopping…'],
+      idle: ['mdi:microphone-off', 'rgba(0, 0, 0, 0.5)', cuboaiT('Talk')],
+      connecting: ['mdi:microphone', 'rgba(255, 160, 0, 0.9)', cuboaiT('Connecting… tap to cancel')],
+      live: ['mdi:microphone', 'rgba(220, 53, 69, 0.9)', cuboaiT('Live: tap to stop')],
+      stopping: ['mdi:microphone-off', 'rgba(0, 0, 0, 0.35)', cuboaiT('Stopping…')],
     }[st];
     b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
     b.style.backgroundColor = bg;
@@ -2489,7 +2767,7 @@ class CuboAICameraCard extends HTMLElement {
   }
 
   _cuboMicLabel(mic, text) {
-    return mic.dryRun ? `TEST MODE — nothing plays at the camera. ${text}` : text;
+    return mic.dryRun ? `${cuboaiT('TEST MODE — nothing plays at the camera.')} ${text}` : text;
   }
 
   _cuboMicSay(mic, what) {
@@ -2527,7 +2805,7 @@ class CuboAICameraCard extends HTMLElement {
     mic.endedP = new Promise((resolve) => { mic.endedResolve = resolve; });
     this._mic = mic;
     this._cuboMicSet('tap');
-    this._cuboNotice(this._cuboMicLabel(mic, 'Connecting to the camera…'), 0);
+    this._cuboNotice(this._cuboMicLabel(mic, cuboaiT('Connecting to the camera…')), 0);
     // iOS starts audio only inside the tap itself: create and resume the
     // context synchronously, BEFORE anything is awaited. No sampleRate option:
     // Firefox refuses a microphone on a context of another rate, and a
@@ -2740,7 +3018,7 @@ class CuboAICameraCard extends HTMLElement {
       Promise.resolve(video.play()).catch(() => {});
       if (this._armGestureUnmute) this._armGestureUnmute();
       // Added to a notice that is up (why the talk ended), never in its place.
-      const hint = 'Tap 🔈 to hear the room.';
+      const hint = cuboaiT('Tap 🔈 to hear the room.');
       const up = this._noticeEl && this._noticeEl.style.display !== 'none' ? this._noticeEl.textContent : '';
       this._cuboNotice(up ? `${up} ${hint}` : hint, up ? 8000 : 6000);
     }, 250);
@@ -2815,7 +3093,7 @@ class CuboAICameraCard extends HTMLElement {
     } else if (ev.type === 'live') {
       this._cuboMicSet('live');
       const how = mic.dryRun ? ` (${mic.path}, ${mic.ctx.sampleRate} Hz)` : '';
-      this._cuboNotice(this._cuboMicLabel(mic, `Live — speak now. Tap to stop${how}`), mic.dryRun ? 0 : 5000);
+      this._cuboNotice(this._cuboMicLabel(mic, cuboaiT('Live — speak now. Tap to stop') + how), mic.dryRun ? 0 : 5000);
     } else if (ev.type === 'status') {
       // Debug only. In test mode it shows the audio really flows.
       mic.status = ev;
@@ -2914,8 +3192,9 @@ class CuboAICameraCard extends HTMLElement {
   }
 
   set hass(hass) {
+    cuboaiSetLanguage(hass);
     if (this._error) {
-      this.innerHTML = `<div style="background: #fee; border: 1px solid #fcc; color: #c00; padding: 15px; border-radius: 8px;"><h3>CuboAI Card Configuration Error</h3><p>${this._error.message}</p><pre>${this._error.stack}</pre></div>`;
+      this.innerHTML = `<div style="background: #fee; border: 1px solid #fcc; color: #c00; padding: 15px; border-radius: 8px;"><h3>${cuboaiT('CuboAI Card Configuration Error')}</h3><p>${this._error.message}</p><pre>${this._error.stack}</pre></div>`;
       return;
     }
     try {
@@ -2997,10 +3276,10 @@ class CuboAICameraCard extends HTMLElement {
           this.appendChild(this._noCamEl);
         }
         this._noCamEl.innerHTML =
-          `<h3>CuboAI camera unavailable</h3>` +
-          `<p>No camera entity was found${deviceId ? ` for device <code>${deviceId}</code>` : ''}.</p>` +
-          `<p>Check Settings &rarr; Devices &amp; Services &rarr; CuboAI (the camera platform may have ` +
-          `failed to load), and the Home Assistant log for <code>CuboAI go2rtc is not running</code>.</p>`;
+          `<h3>${cuboaiT('CuboAI camera unavailable')}</h3>` +
+          `<p>${deviceId ? cuboaiT('No camera entity was found for device {device}.', { device: `<code>${deviceId}</code>` }) : cuboaiT('No camera entity was found.')}</p>` +
+          `<p>${cuboaiT('Check Settings &rarr; Devices &amp; Services &rarr; CuboAI (the camera platform may have failed to load), and the Home Assistant log for {message}.',
+            { message: '<code>CuboAI go2rtc is not running</code>' })}</p>`;
         return;
       }
       if (this._noCamEl) {
@@ -3079,7 +3358,7 @@ class CuboAICameraCard extends HTMLElement {
         // to the right-hand edge is fiddly on a phone and impossible to hit
         // exactly, so there was no reliable way out of playback.
         const liveBtn = document.createElement('button');
-        liveBtn.textContent = '● LIVE';
+        liveBtn.textContent = cuboaiT('● LIVE');
         liveBtn.style.cssText = 'flex:0 0 auto;background:none;border:1px solid #03dac6;' +
           'color:#03dac6;border-radius:12px;padding:3px 10px;font:inherit;font-size:12px;' +
           'cursor:pointer;';
@@ -3199,8 +3478,8 @@ class CuboAICameraCard extends HTMLElement {
               // and 03:00 yesterday look identical on the same bar.
               g.fillText(
                 overADay
-                  ? at.toLocaleString([], { weekday: 'short', hour: '2-digit' })
-                  : at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  ? at.toLocaleString(cuboaiDateLocale(), { weekday: 'short', hour: '2-digit' })
+                  : at.toLocaleTimeString(cuboaiDateLocale(), { hour: '2-digit', minute: '2-digit' }),
                 x, 14
               );
             }
@@ -3229,8 +3508,8 @@ class CuboAICameraCard extends HTMLElement {
           // (the small picker box tracked the drag, the big label did not).
           if (!this._dvrPlaying || this._dvrDragging) {
             stamp.textContent = live
-              ? 'Live'
-              : at.toLocaleString([], { month: '2-digit', day: '2-digit',
+              ? cuboaiT('Live')
+              : at.toLocaleString(cuboaiDateLocale(), { month: '2-digit', day: '2-digit',
                                         hour: '2-digit', minute: '2-digit', second: '2-digit' });
           }
         };
@@ -3346,7 +3625,7 @@ class CuboAICameraCard extends HTMLElement {
           const attrsOf = (f) => (f && f.state && f.state.attributes) || {};
           const dev = pinned || attrsOf(rec).device_id || attrsOf(liveCam).device_id || '';
           if (!dev) {
-            stamp.textContent = 'No CuboAI camera found';
+            stamp.textContent = cuboaiT('No CuboAI camera found');
             return;
           }
           this._dvrDev = dev;   // lets the ruler find this camera's learned coverage
@@ -3371,14 +3650,14 @@ class CuboAICameraCard extends HTMLElement {
           });
           this._dvrPlaying = true;
           liveBtn.style.opacity = '1';
-          stamp.textContent = 'Loading ' +
-            at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '…';
+          stamp.textContent = cuboaiT('Loading') + ' ' +
+            at.toLocaleTimeString(cuboaiDateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '…';
 
           // The producer has to connect to the camera and seek before the
           // entity has a stream, so the swap waits for it to become available
           // rather than showing an unavailable picture for several seconds.
           if (!rec) {
-            stamp.textContent = 'No recording entity — reload the integration';
+            stamp.textContent = cuboaiT('No recording entity — reload the integration');
             return;
           }
           let waited = 0;
@@ -3408,8 +3687,8 @@ class CuboAICameraCard extends HTMLElement {
               // for a moment it then finds empty. The playback clock notes
               // 'ok' only once >5s of footage has really played.
               this._dvrOkNoted = false;
-              stamp.textContent = 'Playing ' +
-                at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+              stamp.textContent = cuboaiT('Playing') + ' ' +
+                at.toLocaleTimeString(cuboaiDateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
               // Official-app-style running timecode: the label and the
               // playhead track the FOOTAGE moment (seek time + seconds the
               // video element actually played), instead of freezing at the
@@ -3454,7 +3733,7 @@ class CuboAICameraCard extends HTMLElement {
                   if (playedS > 5) {
                     playFrom(new Date(playedFrom + playedS * 1000));
                   } else {
-                    stamp.textContent = 'Nothing recorded at that moment — try another time';
+                    stamp.textContent = cuboaiT('Nothing recorded at that moment — try another time');
                     covNote(dev, 'empty', at.getTime());
                     drawRuler();
                     setTimeout(() => { if (this._dvrPlaying) goLive(); }, 2500);
@@ -3479,13 +3758,13 @@ class CuboAICameraCard extends HTMLElement {
                   frac = f;
                   head.style.left = (frac * (track.clientWidth || 300)) + 'px';
                 }
-                stamp.textContent = 'Playing ' + new Date(shownMs)
-                  .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                stamp.textContent = cuboaiT('Playing') + ' ' + new Date(shownMs)
+                  .toLocaleTimeString(cuboaiDateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
               }, 1000);
             } else if (waited >= 30000) {
               clearInterval(this._dvrWait);
               this._dvrWait = null;
-              stamp.textContent = 'Nothing recorded at that moment';
+              stamp.textContent = cuboaiT('Nothing recorded at that moment');
               covNote(dev, 'empty', at.getTime());
               drawRuler();
             }
@@ -3509,7 +3788,7 @@ class CuboAICameraCard extends HTMLElement {
           'border:1px solid #444;border-radius:6px;padding:6px 8px;font:inherit;font-size:13px;' +
           'color-scheme:dark;';
         const go = document.createElement('button');
-        go.textContent = 'Go';
+        go.textContent = cuboaiT('Go');
         go.style.cssText = 'flex:0 0 auto;background:#03dac6;color:#000;border:none;' +
           'border-radius:6px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer;';
         picker.appendChild(when);
@@ -3528,7 +3807,7 @@ class CuboAICameraCard extends HTMLElement {
           if (at.getTime() >= end) return goLive();
           if (at.getTime() < start) {
             // Say so rather than seek into nothing and time out after 30s.
-            stamp.textContent = 'Older than the camera still holds';
+            stamp.textContent = cuboaiT('Older than the camera still holds');
             return;
           }
           frac = 1 - (end - at.getTime()) / spanNow();
@@ -3546,7 +3825,7 @@ class CuboAICameraCard extends HTMLElement {
           const t = Math.min(Math.max(from + secs * 1000, start), end);
           frac = 1 - (end - t) / spanNow();
           paint();
-          stamp.textContent = 'Loading ' + new Date(t).toLocaleTimeString([],
+          stamp.textContent = cuboaiT('Loading') + ' ' + new Date(t).toLocaleTimeString(cuboaiDateLocale(),
             { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '…';
           // Tapping -10s four times should be one seek, not four: each call
           // restarts a producer that takes seconds to connect and seek.
@@ -3620,7 +3899,7 @@ class CuboAICameraCard extends HTMLElement {
         // create-only guard would leave the badge permanently frozen.
         if (!this._tsClock) {
         const STALL_MS = 4000;
-        const fmt = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const fmt = (d) => d.toLocaleTimeString(cuboaiDateLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         this._tsClock = setInterval(() => {
           const o = this.tsOverlay;
           if (!o) return;
@@ -3882,19 +4161,19 @@ class CuboAICameraCard extends HTMLElement {
             <div id="nowPlaying" class="cubo-row" style="display: none; background: rgba(3, 169, 244, 0.1); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(3, 169, 244, 0.2); margin-bottom: 12px; align-items: center;">
               <ha-icon icon="mdi:volume-high" style="color: var(--primary-color, #03a9f4); margin-right: 8px;"></ha-icon>
               <div style="display: flex; flex-direction: column; min-width: 0; gap: 2px; flex: 1;">
-                <span id="nowPlayingText" style="font-weight: bold; font-size: 13px; color: var(--primary-color, #03a9f4);">Now Playing: ...</span>
+                <span id="nowPlayingText" style="font-weight: bold; font-size: 13px; color: var(--primary-color, #03a9f4);">${cuboaiT('Now Playing: {title}', { title: '...' })}</span>
                 <span id="nowPlayingFrom" dir="auto" style="display: none; font-size: 11px; color: var(--secondary-text-color, #727272);"></span>
                 <div id="nowSeek" dir="ltr" style="display: none; align-items: center; gap: 4px; width: 100%; margin-top: 2px;">
                   <ha-icon-button id="seekBackBtn" label="-15 s" title="-15 s" style="--mdc-icon-button-size: 32px; --mdc-icon-size: 20px;"><ha-icon icon="mdi:rewind-15"></ha-icon></ha-icon-button>
                   <span id="nowPos" style="font-size: 11px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color, #727272); min-width: 32px; text-align: right;">0:00</span>
-                  <input id="seekBar" type="range" min="0" max="1" step="1" value="0" aria-label="Song position" style="flex: 1; min-width: 60px; margin: 0; accent-color: var(--primary-color, #03a9f4); cursor: pointer;">
+                  <input id="seekBar" type="range" min="0" max="1" step="1" value="0" aria-label="${cuboaiT('Song position')}" style="flex: 1; min-width: 60px; margin: 0; accent-color: var(--primary-color, #03a9f4); cursor: pointer;">
                   <span id="nowLeft" style="font-size: 11px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color, #727272); min-width: 36px;">-0:00</span>
                   <ha-icon-button id="seekFwdBtn" label="+15 s" title="+15 s" style="--mdc-icon-button-size: 32px; --mdc-icon-size: 20px;"><ha-icon icon="mdi:fast-forward-15"></ha-icon></ha-icon-button>
                 </div>
                 <div id="nowVol" dir="ltr" style="display: none; align-items: center; gap: 4px; width: 100%; margin-top: 2px;">
                   <ha-icon id="nowVolIcon" icon="mdi:volume-medium" style="--mdc-icon-size: 20px; width: 32px; display: flex; justify-content: center; color: var(--secondary-text-color, #727272);"></ha-icon>
                   <span id="nowVolKind" style="font-size: 11px; color: var(--secondary-text-color, #727272); min-width: 32px; text-align: right;"></span>
-                  <input id="volBar" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" style="flex: 1; min-width: 60px; margin: 0; accent-color: var(--primary-color, #03a9f4); cursor: pointer;">
+                  <input id="volBar" type="range" min="0" max="100" step="1" value="100" aria-label="${cuboaiT('Volume')}" style="flex: 1; min-width: 60px; margin: 0; accent-color: var(--primary-color, #03a9f4); cursor: pointer;">
                   <span id="nowVolPct" style="font-size: 11px; font-variant-numeric: tabular-nums; color: var(--secondary-text-color, #727272); min-width: 36px;">100%</span>
                   <span style="width: 32px;"></span>
                 </div>
@@ -3903,38 +4182,38 @@ class CuboAICameraCard extends HTMLElement {
 
             <div class="cubo-row">
               <ha-icon icon="mdi:music" style="color: var(--secondary-text-color);"></ha-icon>
-              <input type="text" id="musicUrl" class="cubo-input" placeholder="Paste YouTube or Spotify link...">
-              <button id="playMusicBtn" class="cubo-btn">Play</button>
-              <button id="stopMusicBtn" class="cubo-btn cubo-btn-red">Stop</button>
+              <input type="text" id="musicUrl" class="cubo-input" placeholder="${cuboaiT('Paste YouTube or Spotify link...')}">
+              <button id="playMusicBtn" class="cubo-btn">${cuboaiT('Play')}</button>
+              <button id="stopMusicBtn" class="cubo-btn cubo-btn-red">${cuboaiT('Stop')}</button>
             </div>
 
             <div class="library-header" style="justify-content: space-between; flex-wrap: wrap; gap: 6px;">
-              <div class="library-title">Saved Playlists</div>
+              <div class="library-title">${cuboaiT('Saved Playlists')}</div>
               <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 100%;">
                 <select id="playlistUserFilter" class="cubo-select" style="padding: 2px; font-size: 11px; min-height: unset; height: auto;">
-                  <option value="all" ${this._playlistUserFilter === 'me' ? '' : 'selected'}>All Users</option>
-                  <option value="me" ${this._playlistUserFilter === 'me' ? 'selected' : ''}>My Playlists</option>
+                  <option value="all" ${this._playlistUserFilter === 'me' ? '' : 'selected'}>${cuboaiT('All Users')}</option>
+                  <option value="me" ${this._playlistUserFilter === 'me' ? 'selected' : ''}>${cuboaiT('My Playlists')}</option>
                 </select>
                 <button id="toggleShuffleBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: flex; align-items: center; gap: 4px;">
-                  <ha-icon icon="mdi:shuffle" style="--mdc-icon-size: 14px;"></ha-icon> <span>Shuffle: OFF</span>
+                  <ha-icon icon="mdi:shuffle" style="--mdc-icon-size: 14px;"></ha-icon> <span>${cuboaiT('Shuffle: OFF')}</span>
                 </button>
                 <button id="toggleRepeatBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: flex; align-items: center; gap: 4px;">
-                  <ha-icon icon="mdi:repeat" style="--mdc-icon-size: 14px;"></ha-icon> <span>Repeat: OFF</span>
+                  <ha-icon icon="mdi:repeat" style="--mdc-icon-size: 14px;"></ha-icon> <span>${cuboaiT('Repeat: OFF')}</span>
                 </button>
-                <button id="toggleCacheBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: none; align-items: center; gap: 4px;" title="Save YouTube/Spotify songs to local cache">
-                  <ha-icon icon="mdi:download" style="--mdc-icon-size: 14px;"></ha-icon> <span>Cache: OFF</span>
+                <button id="toggleCacheBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: none; align-items: center; gap: 4px;" title="${cuboaiT('Save YouTube/Spotify songs to local cache')}">
+                  <ha-icon icon="mdi:download" style="--mdc-icon-size: 14px;"></ha-icon> <span>${cuboaiT('Cache: OFF')}</span>
                 </button>
-                <button id="clearCacheBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: none; align-items: center; gap: 4px;" title="Delete all locally cached songs">
+                <button id="clearCacheBtn" class="cubo-btn cubo-btn-sec" style="padding: 2px 6px; font-size: 11px; display: none; align-items: center; gap: 4px;" title="${cuboaiT('Delete all locally cached songs')}">
                   <ha-icon icon="mdi:delete-sweep" style="--mdc-icon-size: 14px;"></ha-icon>
                 </button>
-                <select id="playTimeSelect" class="cubo-select" style="padding: 2px; font-size: 11px; min-height: unset; height: auto; max-width: 130px;" title="Speaker Play Time">
-                  <option value="0">Play Time: Infinite</option>
-                  <option value="10">10 mins</option>
-                  <option value="20">20 mins</option>
-                  <option value="30">30 mins</option>
-                  <option value="60">1 hour</option>
-                  <option value="90">1.5 hours</option>
-                  <option value="120">2 hours</option>
+                <select id="playTimeSelect" class="cubo-select" style="padding: 2px; font-size: 11px; min-height: unset; height: auto; max-width: 130px;" title="${cuboaiT('Speaker Play Time')}">
+                  <option value="0">${cuboaiT('Play Time: Infinite')}</option>
+                  <option value="10">${cuboaiT('{n} mins', { n: 10 })}</option>
+                  <option value="20">${cuboaiT('{n} mins', { n: 20 })}</option>
+                  <option value="30">${cuboaiT('{n} mins', { n: 30 })}</option>
+                  <option value="60">${cuboaiT('1 hour')}</option>
+                  <option value="90">${cuboaiT('1.5 hours')}</option>
+                  <option value="120">${cuboaiT('2 hours')}</option>
                 </select>
               </div>
             </div>
@@ -3942,24 +4221,24 @@ class CuboAICameraCard extends HTMLElement {
             <div id="playlistsContainer" style="display: flex; flex-direction: column; gap: 4px; margin-top: 8px;"></div>
             
             <div class="library-header" style="margin-top: 16px;">
-              <div class="library-title">Song Library</div>
+              <div class="library-title">${cuboaiT('Song Library')}</div>
               <div style="display: flex; gap: 6px;">
-                <button id="toggleAddFormBtn" class="cubo-btn cubo-btn-sec" style="padding: 4px 8px; font-size: 12px;">+ Add Song</button>
+                <button id="toggleAddFormBtn" class="cubo-btn cubo-btn-sec" style="padding: 4px 8px; font-size: 12px;">${cuboaiT('+ Add Song')}</button>
               </div>
             </div>
 
 
 
             <div id="addForm" class="add-form">
-              <div id="addFormTitle" style="font-weight: bold; font-size: 12px; margin-bottom: 4px;">Add New Song to Library</div>
+              <div id="addFormTitle" style="font-weight: bold; font-size: 12px; margin-bottom: 4px;">${cuboaiT('Add New Song to Library')}</div>
               <div id="addFormError" style="color: var(--error-color, #f44336); font-size: 11px; margin-bottom: 4px; display: none;"></div>
-              <input type="text" id="newSongName" class="cubo-input" placeholder="Song Name" style="margin-bottom: 4px;">
-              <input type="text" id="newSongUrl" class="cubo-input" placeholder="YouTube or Spotify Link" style="margin-bottom: 4px;">
+              <input type="text" id="newSongName" class="cubo-input" placeholder="${cuboaiT('Song Name')}" style="margin-bottom: 4px;">
+              <input type="text" id="newSongUrl" class="cubo-input" placeholder="${cuboaiT('YouTube or Spotify Link')}" style="margin-bottom: 4px;">
               <div id="listOptions" style="display: none; flex-direction: column; gap: 4px; margin-bottom: 4px; font-size: 12px;">
-                <div style="font-weight: 500;">This link is a playlist. Add:</div>
+                <div style="font-weight: 500;">${cuboaiT('This link is a playlist. Add:')}</div>
                 <select id="listMode" class="cubo-select">
-                  <option value="whole">The playlist as one item (plays all its songs)</option>
-                  <option value="songs">Its songs, each one on its own</option>
+                  <option value="whole">${cuboaiT('The playlist as one item (plays all its songs)')}</option>
+                  <option value="songs">${cuboaiT('Its songs, each one on its own')}</option>
                 </select>
                 <select id="listTarget" class="cubo-select"></select>
               </div>
@@ -3968,28 +4247,28 @@ class CuboAICameraCard extends HTMLElement {
                   <option value="youtube">YouTube</option>
                   <option value="spotify">Spotify</option>
                 </select>
-                <button id="saveSongBtn" class="cubo-btn" style="padding: 6px 12px; font-size: 12px;">Save</button>
+                <button id="saveSongBtn" class="cubo-btn" style="padding: 6px 12px; font-size: 12px;">${cuboaiT('Save')}</button>
               </div>
             </div>
 
             <div class="filter-bar" style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <input type="text" id="searchBar" class="cubo-input" placeholder="Search song name..." style="padding: 4px 8px; font-size: 12px; flex-grow: 1; min-width: 0;">
+              <input type="text" id="searchBar" class="cubo-input" placeholder="${cuboaiT('Search song name...')}" style="padding: 4px 8px; font-size: 12px; flex-grow: 1; min-width: 0;">
               <select id="categoryFilter" class="cubo-select" style="max-width: 100px;">
-                <option value="all">All Categories</option>
+                <option value="all">${cuboaiT('All Categories')}</option>
                 <option value="youtube">YouTube</option>
                 <option value="spotify">Spotify</option>
-                <option value="lullabies">Lullabies</option>
-                <option value="collections">Song collections</option>
-                <option value="user_added">User Added</option>
+                <option value="lullabies">${cuboaiT('Lullabies')}</option>
+                <option value="collections">${cuboaiT('Song collections')}</option>
+                <option value="user_added">${cuboaiT('User Added')}</option>
               </select>
               <select id="userFilter" class="cubo-select" style="max-width: 100px;">
-                <option value="all">All Users</option>
+                <option value="all">${cuboaiT('All Users')}</option>
               </select>
               <select id="sortFilter" class="cubo-select" style="max-width: 100px;">
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-                <option value="name_asc">Name (A-Z)</option>
-                <option value="name_desc">Name (Z-A)</option>
+                <option value="newest">${cuboaiT('Newest First')}</option>
+                <option value="oldest">${cuboaiT('Oldest First')}</option>
+                <option value="name_asc">${cuboaiT('Name (A-Z)')}</option>
+                <option value="name_desc">${cuboaiT('Name (Z-A)')}</option>
               </select>
             </div>
 
@@ -3997,15 +4276,15 @@ class CuboAICameraCard extends HTMLElement {
 
             <div id="quickAddModal" style="display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center; backdrop-filter: blur(2px); border-radius: 0 0 12px 12px;">
               <div style="background: var(--card-background-color, #fff); padding: 16px; border-radius: 8px; width: 85%; max-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: flex; flex-direction: column;">
-                <div style="font-weight: bold; margin-bottom: 12px; color: var(--primary-text-color, #212121);">Add to Playlist</div>
+                <div style="font-weight: bold; margin-bottom: 12px; color: var(--primary-text-color, #212121);">${cuboaiT('Add to Playlist')}</div>
                 <div id="quickAddPlaylistList" style="max-height: 150px; overflow-y: auto; margin-bottom: 12px; border: 1px solid var(--divider-color, rgba(0,0,0,0.1)); border-radius: 4px; display: flex; flex-direction: column;">
                 </div>
                 <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-                  <input type="text" id="quickAddNewName" class="cubo-input" placeholder="New Playlist..." style="flex-grow: 1; padding: 6px 8px; font-size: 12px;">
-                  <button id="quickAddNewBtn" class="cubo-btn" style="padding: 6px 12px; font-size: 12px;">Create</button>
+                  <input type="text" id="quickAddNewName" class="cubo-input" placeholder="${cuboaiT('New Playlist...')}" style="flex-grow: 1; padding: 6px 8px; font-size: 12px;">
+                  <button id="quickAddNewBtn" class="cubo-btn" style="padding: 6px 12px; font-size: 12px;">${cuboaiT('Create')}</button>
                 </div>
                 <div style="text-align: right;">
-                  <button id="quickAddCancelBtn" class="cubo-btn cubo-btn-sec" style="padding: 6px 12px; font-size: 12px;">Cancel</button>
+                  <button id="quickAddCancelBtn" class="cubo-btn cubo-btn-sec" style="padding: 6px 12px; font-size: 12px;">${cuboaiT('Cancel')}</button>
                 </div>
               </div>
             </div>
@@ -4081,23 +4360,23 @@ class CuboAICameraCard extends HTMLElement {
               const paginatedPlaylists = filteredPlaylists.slice(pStart, pStart + pItemsPerPage);
 
               let plHtml = filteredPlaylists.length === 0 
-                ? `<div style="font-size: 12px; color: var(--secondary-text-color); font-style: italic; padding: 4px;">No saved playlists yet.</div>`
+                ? `<div style="font-size: 12px; color: var(--secondary-text-color); font-style: italic; padding: 4px;">${cuboaiT('No saved playlists yet.')}</div>`
                 : paginatedPlaylists.map(pl => `
                   <div class="song-item" style="flex-direction: column; align-items: stretch; padding: 0; background: var(--card-background-color, #fff);">
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px;">
                       <div class="song-info">
                         <div class="song-name" style="font-weight: bold;">${cuboaiEsc(pl.name)}</div>
-                        <div style="font-size: 11px; color: var(--secondary-text-color);">${pl.songs.length} songs</div>
-                        <div style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic; margin-top: 2px;">Added by: ${cuboaiEsc(pl.addedBy || 'System')}</div>
+                        <div style="font-size: 11px; color: var(--secondary-text-color);">${pl.songs.length === 1 ? cuboaiT('1 song') : cuboaiT('{n} songs', { n: pl.songs.length })}</div>
+                        <div style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic; margin-top: 2px;">${cuboaiT('Added by:')} ${cuboaiEsc(pl.addedBy || 'System')}</div>
                       </div>
                       <div class="song-actions">
-                        <button class="icon-btn play-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Play playlist">
+                        <button class="icon-btn play-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="${cuboaiT('Play playlist')}">
                           <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: #4caf50;"></ha-icon>
                         </button>
-                        <button class="icon-btn edit-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Edit playlist">
+                        <button class="icon-btn edit-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="${cuboaiT('Edit playlist')}">
                           <ha-icon icon="mdi:pencil" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                         </button>
-                        <button class="icon-btn delete-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="Delete playlist">
+                        <button class="icon-btn delete-playlist-btn" data-id="${cuboaiEsc(pl.id)}" title="${cuboaiT('Delete playlist')}">
                           <ha-icon icon="mdi:delete" style="--mdc-icon-size: 20px; color: var(--error-color, #f44336);"></ha-icon>
                         </button>
                       </div>
@@ -4105,7 +4384,7 @@ class CuboAICameraCard extends HTMLElement {
                     <div id="playlist-edit-${cuboaiEsc(pl.id)}" style="display: ${this._expandedPlaylist === pl.id ? 'flex' : 'none'}; flex-direction: column; gap: 4px; padding: 0 10px 10px 10px; border-top: 1px dashed var(--divider-color, rgba(0,0,0,0.05));">
                       ${pl.songs.map((sUrl, idx) => {
                         const sObj = customSongs.find(cs => cs.url === sUrl);
-                        const sName = sObj ? sObj.name : 'Unknown Song';
+                        const sName = sObj ? sObj.name : cuboaiT('Unknown Song');
                         return `
                           <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px; font-size: 12px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.03));">
                             <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${cuboaiEsc(sName)}</span>
@@ -4120,18 +4399,18 @@ class CuboAICameraCard extends HTMLElement {
                 `).join('');
                 
               if (toggleShuffleBtn) {
-                toggleShuffleBtn.innerHTML = `<ha-icon icon="mdi:shuffle" style="--mdc-icon-size: 14px; color: ${this._shuffleMode ? '#4caf50' : 'inherit'};"></ha-icon> <span>Shuffle: ${this._shuffleMode ? 'ON' : 'OFF'}</span>`;
+                toggleShuffleBtn.innerHTML = `<ha-icon icon="mdi:shuffle" style="--mdc-icon-size: 14px; color: ${this._shuffleMode ? '#4caf50' : 'inherit'};"></ha-icon> <span>${this._shuffleMode ? cuboaiT('Shuffle: ON') : cuboaiT('Shuffle: OFF')}</span>`;
               }
               if (toggleRepeatBtn) {
                 let rColor = this._repeatMode === 'off' ? 'inherit' : '#4caf50';
                 let rIcon = this._repeatMode === 'one' ? 'mdi:repeat-once' : 'mdi:repeat';
-                toggleRepeatBtn.innerHTML = `<ha-icon icon="${rIcon}" style="--mdc-icon-size: 14px; color: ${rColor};"></ha-icon> <span>Repeat: ${this._repeatMode.toUpperCase()}</span>`;
+                toggleRepeatBtn.innerHTML = `<ha-icon icon="${rIcon}" style="--mdc-icon-size: 14px; color: ${rColor};"></ha-icon> <span>${cuboaiRepeatText(this._repeatMode)}</span>`;
               }
               if (toggleCacheBtn) {
                 const cacheEnt = findCacheSwitch();
                 const cacheOn = cacheEnt && this._hass.states[cacheEnt].state === 'on';
                 toggleCacheBtn.style.display = cacheEnt ? 'flex' : 'none';
-                toggleCacheBtn.innerHTML = `<ha-icon icon="mdi:download" style="--mdc-icon-size: 14px; color: ${cacheOn ? '#4caf50' : 'inherit'};"></ha-icon> <span>Cache: ${cacheOn ? 'ON' : 'OFF'}</span>`;
+                toggleCacheBtn.innerHTML = `<ha-icon icon="mdi:download" style="--mdc-icon-size: 14px; color: ${cacheOn ? '#4caf50' : 'inherit'};"></ha-icon> <span>${cacheOn ? cuboaiT('Cache: ON') : cuboaiT('Cache: OFF')}</span>`;
                 if (clearCacheBtn) clearCacheBtn.style.display = cacheEnt ? 'flex' : 'none';
               }
               
@@ -4144,9 +4423,9 @@ class CuboAICameraCard extends HTMLElement {
               if (playlists.length > pItemsPerPage) {
                 plHtml += `
                   <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px; font-size: 12px;">
-                    <button class="cubo-btn cubo-btn-sec playlist-prev-btn" style="padding: 2px 6px; ${this._playlistPage === 1 ? 'opacity: 0.5; pointer-events: none;' : ''}">Prev</button>
-                    <span>Page ${this._playlistPage} of ${totalPlaylistPages}</span>
-                    <button class="cubo-btn cubo-btn-sec playlist-next-btn" style="padding: 2px 6px; ${this._playlistPage === totalPlaylistPages ? 'opacity: 0.5; pointer-events: none;' : ''}">Next</button>
+                    <button class="cubo-btn cubo-btn-sec playlist-prev-btn" style="padding: 2px 6px; ${this._playlistPage === 1 ? 'opacity: 0.5; pointer-events: none;' : ''}">${cuboaiT('Prev')}</button>
+                    <span>${cuboaiT('Page {page} of {pages}', { page: this._playlistPage, pages: totalPlaylistPages })}</span>
+                    <button class="cubo-btn cubo-btn-sec playlist-next-btn" style="padding: 2px 6px; ${this._playlistPage === totalPlaylistPages ? 'opacity: 0.5; pointer-events: none;' : ''}">${cuboaiT('Next')}</button>
                   </div>
                 `;
               }
@@ -4157,7 +4436,7 @@ class CuboAICameraCard extends HTMLElement {
             const songUsers = customSongs.map(s => s.addedBy || 'System');
             const playlistUsers = playlists.map(p => p.addedBy || 'System');
             const users = [...new Set([...songUsers, ...playlistUsers])];
-            userFilter.innerHTML = '<option value="all">All Users</option>' + users.map(u => `<option value="${cuboaiEsc(u)}">${cuboaiEsc(u)}</option>`).join('');
+            userFilter.innerHTML = `<option value="all">${cuboaiT('All Users')}</option>` + users.map(u => `<option value="${cuboaiEsc(u)}">${cuboaiEsc(u)}</option>`).join('');
             if (users.includes(prevSelectedUser)) {
               userFilter.value = prevSelectedUser;
             } else {
@@ -4177,7 +4456,7 @@ class CuboAICameraCard extends HTMLElement {
 
             // Fallback to default if offline/not loaded
             const actualLullabies = lullabySongs.length > 0 ? lullabySongs : [
-              { name: "Camera Lullaby", url: "CuboAI_Lullaby", category: "Lullabies", custom: false, isLullaby: true }
+              { name: cuboaiT('Camera Lullaby'), url: "CuboAI_Lullaby", category: "Lullabies", custom: false, isLullaby: true }
             ];
 
             // Filter custom songs based on search
@@ -4214,14 +4493,14 @@ class CuboAICameraCard extends HTMLElement {
             // Generate HTML for Expandable Lullabies
             let lullabiesHtml = '';
             if (filter === "all" || filter === "lullabies") {
-              const matchesLullabySearch = "camera lullabies".includes(query) || "lullabies".includes(query) || actualLullabies.some(s => s.name.toLowerCase().includes(query));
+              const matchesLullabySearch = "camera lullabies".includes(query) || cuboaiT('Camera Lullabies').toLowerCase().includes(query) || "lullabies".includes(query) || actualLullabies.some(s => s.name.toLowerCase().includes(query));
               if (matchesLullabySearch) {
                 lullabiesHtml = `
                   <div class="song-item" style="flex-direction: column; align-items: stretch; gap: 0; padding: 0;">
                     <div id="toggleLullabiesBtn" class="song-info" style="cursor: pointer; padding: 10px; display: flex; align-items: center; justify-content: space-between; user-select: none;">
                       <div style="display: flex; align-items: center; gap: 8px;">
-                        <span class="song-badge lullabies">Lullabies</span>
-                        <div class="song-name" style="font-weight: bold;">Camera Lullabies</div>
+                        <span class="song-badge lullabies">${cuboaiT('Lullabies')}</span>
+                        <div class="song-name" style="font-weight: bold;">${cuboaiT('Camera Lullabies')}</div>
                       </div>
                       <ha-icon id="lullabyChevron" icon="${this._lullabiesExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}" style="color: var(--secondary-text-color);"></ha-icon>
                     </div>
@@ -4233,13 +4512,13 @@ class CuboAICameraCard extends HTMLElement {
                           </div>
                           <div class="song-actions">
                             ${this._expandedPlaylist ? `
-                              <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">Add</button>
+                              <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">${cuboaiT('Add')}</button>
                             ` : `
-                              <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="Add to Playlist">
+                              <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="${cuboaiT('Add to Playlist')}">
                                 <ha-icon icon="mdi:playlist-plus" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                               </button>
                             `}
-                            <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="true" title="Play song">
+                            <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="true" title="${cuboaiT('Play song')}">
                               <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: var(--primary-color, #03a9f4);"></ha-icon>
                             </button>
                           </div>
@@ -4264,12 +4543,12 @@ class CuboAICameraCard extends HTMLElement {
               const styleDefs = CUBOAI_SONG_STYLES.filter(s => colCfg.styles.includes(s.key));
               const langDefs = CUBOAI_SONG_LANGS.filter(l => l.key === 'all' || colCfg.langs.includes(l.key));
               const expanded = this._collectionsExpanded || (!!query && anyMatch);
-              const title = { he: 'אוסף שירים', en: 'Song collections', ru: 'Подборки песен' }[ui];
-              const empty = { he: 'אין שירים כאן', en: 'No songs here', ru: 'Здесь нет песен' }[ui];
-              const playAll = { he: 'נגן הכל', en: 'Play all', ru: 'Играть все' }[ui];
+              const title = { he: 'אוסף שירים', en: 'Song collections', ru: 'Подборки песен', de: 'Liedersammlungen' }[ui];
+              const empty = { he: 'אין שירים כאן', en: 'No songs here', ru: 'Здесь нет песен', de: 'Hier sind keine Lieder' }[ui];
+              const playAll = { he: 'נגן הכל', en: 'Play all', ru: 'Играть все', de: 'Alle abspielen' }[ui];
               this._collectionVisibleUrls = songs.map(s => cuboaiYoutubeUrl(s.id));
               this._collectionShown = { style, lang };
-              const mins = (s) => s >= 3600 ? `${Math.round(s / 360) / 10}h` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+              const mins = (s) => s >= 3600 ? cuboaiT('{h}h', { h: Math.round(s / 360) / 10 }) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
               const chip = (cls, key, active, icon, label) => `
                 <button class="cubo-btn ${active ? '' : 'cubo-btn-sec'} ${cls}" data-key="${key}" style="padding: 3px 8px; font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
                   ${icon ? `<ha-icon icon="${icon}" style="--mdc-icon-size: 14px;"></ha-icon>` : ''}${cuboaiEsc(label)}
@@ -4306,13 +4585,13 @@ class CuboAICameraCard extends HTMLElement {
                           </div>
                           <div class="song-actions">
                             ${this._expandedPlaylist ? `
-                              <button class="cubo-btn add-to-active-btn" data-url="${url}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">Add</button>
+                              <button class="cubo-btn add-to-active-btn" data-url="${url}" style="padding: 2px 8px; font-size: 11px; background: var(--success-color, #28a745);">${cuboaiT('Add')}</button>
                             ` : `
-                              <button class="icon-btn quick-add-btn" data-url="${url}" title="Add to Playlist">
+                              <button class="icon-btn quick-add-btn" data-url="${url}" title="${cuboaiT('Add to Playlist')}">
                                 <ha-icon icon="mdi:playlist-plus" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                               </button>
                             `}
-                            <button class="icon-btn play-song-btn" data-url="${url}" title="Play song">
+                            <button class="icon-btn play-song-btn" data-url="${url}" title="${cuboaiT('Play song')}">
                               <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: var(--primary-color, #03a9f4);"></ha-icon>
                             </button>
                           </div>
@@ -4336,28 +4615,28 @@ class CuboAICameraCard extends HTMLElement {
                 <div class="song-item">
                   <div class="song-info" style="align-items: center; gap: 8px;">
                     
-                    <span class="song-badge ${cuboaiEsc(song.category.toLowerCase())}">${cuboaiEsc(song.category)}</span>
+                    <span class="song-badge ${cuboaiEsc(song.category.toLowerCase())}">${cuboaiEsc(song.category === 'Lullabies' ? cuboaiT('Lullabies') : song.category)}</span>
                     <div style="display: flex; flex-direction: column; min-width: 0;">
                       <div class="song-name" title="${cuboaiEsc(song.name)}" style="font-weight: 500;">${cuboaiEsc(song.name)}</div>
                       <div class="song-url" title="${cuboaiEsc(song.url)}" style="font-size: 11px; color: var(--secondary-text-color, #727272); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 250px;">${cuboaiEsc(song.url)}</div>
-                      <div class="song-added-by" style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic;">Added by: ${cuboaiEsc(song.addedBy || 'System')}</div>
+                      <div class="song-added-by" style="font-size: 10px; color: var(--secondary-text-color, #727272); font-style: italic;">${cuboaiT('Added by:')} ${cuboaiEsc(song.addedBy || 'System')}</div>
                     </div>
                   </div>
                   <div class="song-actions">
                     ${this._expandedPlaylist ? `
-                      <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; margin-right: 4px; background: var(--success-color, #28a745);">Add</button>
+                      <button class="cubo-btn add-to-active-btn" data-url="${cuboaiEsc(song.url)}" style="padding: 2px 8px; font-size: 11px; margin-right: 4px; background: var(--success-color, #28a745);">${cuboaiT('Add')}</button>
                     ` : `
-                      <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="Add to Playlist">
+                      <button class="icon-btn quick-add-btn" data-url="${cuboaiEsc(song.url)}" title="${cuboaiT('Add to Playlist')}">
                         <ha-icon icon="mdi:playlist-plus" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                       </button>
                     `}
-                    <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="false" title="Play song">
+                    <button class="icon-btn play-song-btn" data-url="${cuboaiEsc(song.url)}" data-lullaby="false" title="${cuboaiT('Play song')}">
                       <ha-icon icon="mdi:play" style="--mdc-icon-size: 20px; color: var(--primary-color, #03a9f4);"></ha-icon>
                     </button>
-                    <button class="icon-btn edit-song-btn" data-index="${song._originalIndex}" title="Edit song">
+                    <button class="icon-btn edit-song-btn" data-index="${song._originalIndex}" title="${cuboaiT('Edit song')}">
                       <ha-icon icon="mdi:pencil" style="--mdc-icon-size: 20px; color: var(--secondary-text-color, #727272);"></ha-icon>
                     </button>
-                    <button class="icon-btn delete-song-btn" data-index="${song._originalIndex}" title="Delete song">
+                    <button class="icon-btn delete-song-btn" data-index="${song._originalIndex}" title="${cuboaiT('Delete song')}">
                       <ha-icon icon="mdi:delete" style="--mdc-icon-size: 20px; color: var(--error-color, #f44336);"></ha-icon>
                     </button>
                   </div>
@@ -4368,9 +4647,9 @@ class CuboAICameraCard extends HTMLElement {
             if (filteredCustom.length > sItemsPerPage) {
               customSongsHtml += `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 4px; font-size: 12px;">
-                  <button class="cubo-btn cubo-btn-sec song-prev-btn" style="padding: 2px 8px; ${this._songPage === 1 ? 'opacity: 0.5; pointer-events: none;' : ''}">Prev</button>
-                  <span>Page ${this._songPage} of ${totalSongPages}</span>
-                  <button class="cubo-btn cubo-btn-sec song-next-btn" style="padding: 2px 8px; ${this._songPage === totalSongPages ? 'opacity: 0.5; pointer-events: none;' : ''}">Next</button>
+                  <button class="cubo-btn cubo-btn-sec song-prev-btn" style="padding: 2px 8px; ${this._songPage === 1 ? 'opacity: 0.5; pointer-events: none;' : ''}">${cuboaiT('Prev')}</button>
+                  <span>${cuboaiT('Page {page} of {pages}', { page: this._songPage, pages: totalSongPages })}</span>
+                  <button class="cubo-btn cubo-btn-sec song-next-btn" style="padding: 2px 8px; ${this._songPage === totalSongPages ? 'opacity: 0.5; pointer-events: none;' : ''}">${cuboaiT('Next')}</button>
                 </div>
               `;
             }
@@ -4444,7 +4723,7 @@ class CuboAICameraCard extends HTMLElement {
                 const listContainer = this.musicBar.querySelector('#quickAddPlaylistList');
                 if (listContainer) {
                   listContainer.innerHTML = playlists.length === 0 
-                    ? '<div style="padding: 8px; font-size: 11px; font-style: italic; color: #999; text-align: center;">No playlists created yet.</div>'
+                    ? `<div style="padding: 8px; font-size: 11px; font-style: italic; color: #999; text-align: center;">${cuboaiT('No playlists created yet.')}</div>`
                     : playlists.map(p => `<div class="quick-add-pl-option" data-id="${cuboaiEsc(p.id)}" style="padding: 8px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.05));">${cuboaiEsc(p.name)}</div>`).join('');
                     
                   // Bind clicks to options
@@ -4525,7 +4804,7 @@ class CuboAICameraCard extends HTMLElement {
                 if (song) {
                   this._editingIndex = idx;
                   addForm.style.display = 'flex';
-                  toggleAddFormBtn.textContent = 'Close';
+                  toggleAddFormBtn.textContent = cuboaiT('Close');
                   
                   newSongName.value = song.name;
                   newSongUrl.value = song.url;
@@ -4538,8 +4817,8 @@ class CuboAICameraCard extends HTMLElement {
                   newSongCat.value = reverseCatMap[song.category] || "youtube";
                   
                   const addFormTitle = this.musicBar.querySelector('#addFormTitle');
-                  if (addFormTitle) addFormTitle.textContent = "Edit Song in Library";
-                  saveSongBtn.textContent = "Save Changes";
+                  if (addFormTitle) addFormTitle.textContent = cuboaiT('Edit Song in Library');
+                  saveSongBtn.textContent = cuboaiT('Save Changes');
                 }
               });
             });
@@ -4626,7 +4905,7 @@ class CuboAICameraCard extends HTMLElement {
             if (sNextBtn) sNextBtn.addEventListener('click', () => { this._songPage++; renderSongs(); });
             } catch (renderErr) {
               console.error(renderErr);
-              songListContainer.innerHTML = `<div style="color: red; padding: 10px;">Error rendering songs: ${cuboaiEsc(renderErr.message)}</div>`;
+              songListContainer.innerHTML = `<div style="color: red; padding: 10px;">${cuboaiT('Error rendering songs: {error}', { error: cuboaiEsc(renderErr.message) })}</div>`;
             }
           };
 
@@ -4712,7 +4991,7 @@ class CuboAICameraCard extends HTMLElement {
           toggleAddFormBtn.addEventListener('click', () => {
             const isVisible = addForm.style.display === 'flex';
             addForm.style.display = isVisible ? 'none' : 'flex';
-            toggleAddFormBtn.textContent = isVisible ? '+ Add Song' : 'Close';
+            toggleAddFormBtn.textContent = isVisible ? cuboaiT('+ Add Song') : cuboaiT('Close');
             if (isVisible) {
               this._editingIndex = null;
               newSongName.value = '';
@@ -4720,8 +4999,8 @@ class CuboAICameraCard extends HTMLElement {
               const lo = this.musicBar.querySelector('#listOptions');
               if (lo) lo.style.display = 'none';
               const addFormTitle = this.musicBar.querySelector('#addFormTitle');
-              if (addFormTitle) addFormTitle.textContent = "Add Song to Library";
-              saveSongBtn.textContent = "Add Song";
+              if (addFormTitle) addFormTitle.textContent = cuboaiT('Add Song to Library');
+              saveSongBtn.textContent = cuboaiT('Add Song');
             }
             if (addFormError) addFormError.style.display = 'none';
           });
@@ -4740,11 +5019,11 @@ class CuboAICameraCard extends HTMLElement {
             if (!ref) return;
             newSongCat.value = ref.source;
             const keep = listTarget.value;
-            listTarget.innerHTML = '<option value="">Library only</option><option value="__new__">Library + a new saved playlist</option>'
+            listTarget.innerHTML = `<option value="">${cuboaiT('Library only')}</option><option value="__new__">${cuboaiT('Library + a new saved playlist')}</option>`
               + loadPlaylists().map(p => `<option value="${cuboaiEsc(p.id)}"></option>`).join('');
             // Names go in as text, never as HTML (they come from users and from YouTube/Spotify).
             const pls = loadPlaylists();
-            Array.from(listTarget.options).slice(2).forEach((o, i) => { o.textContent = `Library + playlist "${pls[i].name}"`; });
+            Array.from(listTarget.options).slice(2).forEach((o, i) => { o.textContent = cuboaiT('Library + playlist "{name}"', { name: pls[i].name }); });
             if (Array.from(listTarget.options).some(o => o.value === keep)) listTarget.value = keep;
           };
           newSongUrl.addEventListener('input', showListOptions);
@@ -4755,7 +5034,7 @@ class CuboAICameraCard extends HTMLElement {
             if (listMode.value === 'songs' || !name) {
               saveSongBtn.disabled = true;
               const was = saveSongBtn.textContent;
-              saveSongBtn.textContent = 'Reading…';
+              saveSongBtn.textContent = cuboaiT('Reading…');
               try {
                 const res = await this._hass.callWS({
                   type: 'call_service', domain: 'cuboai', service: 'get_playlist',
@@ -4764,7 +5043,7 @@ class CuboAICameraCard extends HTMLElement {
                 list = Object.assign({}, res.response, { source: ref.source });
               } catch (e) {
                 if (addFormError) {
-                  addFormError.textContent = `Could not read the playlist: ${(e && e.message) || e}`;
+                  addFormError.textContent = cuboaiT('Could not read the playlist: {error}', { error: (e && e.message) || e });
                   addFormError.style.display = 'block';
                 }
                 return;
@@ -4780,7 +5059,7 @@ class CuboAICameraCard extends HTMLElement {
             newSongUrl.value = '';
             listOptions.style.display = 'none';
             addForm.style.display = 'none';
-            toggleAddFormBtn.textContent = '+ Add Song';
+            toggleAddFormBtn.textContent = cuboaiT('+ Add Song');
             renderSongs();
           };
 
@@ -4800,7 +5079,7 @@ class CuboAICameraCard extends HTMLElement {
 
             if (cat === "youtube" && !url.includes("youtube.com") && !url.includes("youtu.be")) {
               if (addFormError) {
-                addFormError.textContent = "Please enter a valid YouTube URL (e.g. containing youtube.com or youtu.be).";
+                addFormError.textContent = cuboaiT('Please enter a valid YouTube URL (e.g. containing youtube.com or youtu.be).');
                 addFormError.style.display = 'block';
               }
               return;
@@ -4808,7 +5087,7 @@ class CuboAICameraCard extends HTMLElement {
             
             if (cat === "spotify" && !url.includes("spotify.com")) {
               if (addFormError) {
-                addFormError.textContent = "Please enter a valid Spotify URL (e.g. containing spotify.com).";
+                addFormError.textContent = cuboaiT('Please enter a valid Spotify URL (e.g. containing spotify.com).');
                 addFormError.style.display = 'block';
               }
               return;
@@ -4847,11 +5126,11 @@ class CuboAICameraCard extends HTMLElement {
             newSongName.value = '';
             newSongUrl.value = '';
             addForm.style.display = 'none';
-            toggleAddFormBtn.textContent = '+ Add Song';
+            toggleAddFormBtn.textContent = cuboaiT('+ Add Song');
             
             const addFormTitle = this.musicBar.querySelector('#addFormTitle');
-            if (addFormTitle) addFormTitle.textContent = "Add New Song to Library";
-            saveSongBtn.textContent = "Save";
+            if (addFormTitle) addFormTitle.textContent = cuboaiT('Add New Song to Library');
+            saveSongBtn.textContent = cuboaiT('Save');
 
             renderSongs();
           });
@@ -4880,7 +5159,7 @@ class CuboAICameraCard extends HTMLElement {
 
           if (clearCacheBtn) {
             clearCacheBtn.addEventListener('click', () => {
-              if (this._hass && window.confirm('Delete all locally cached YouTube/Spotify songs?')) {
+              if (this._hass && window.confirm(cuboaiT('Delete all locally cached YouTube/Spotify songs?'))) {
                 this._hass.callService('cuboai', 'clear_youtube_cache', {});
               }
             });
@@ -5538,7 +5817,7 @@ class CuboAICameraCard extends HTMLElement {
       }
     } catch (err) {
       console.error(err);
-      this.innerHTML = `<div style="background: #fee; border: 1px solid #fcc; color: #c00; padding: 15px; border-radius: 8px;"><h3>CuboAI Card Error</h3><p>${err.message}</p><pre style="overflow: auto; max-height: 150px;">${err.stack}</pre></div>`;
+      this.innerHTML = `<div style="background: #fee; border: 1px solid #fcc; color: #c00; padding: 15px; border-radius: 8px;"><h3>${cuboaiT('CuboAI Card Error')}</h3><p>${err.message}</p><pre style="overflow: auto; max-height: 150px;">${err.stack}</pre></div>`;
     }
   }
 
@@ -5546,7 +5825,7 @@ class CuboAICameraCard extends HTMLElement {
     cuboaiRegisterCard(this);
     try {
       if (!config) {
-        throw new Error("Invalid configuration (config is undefined)");
+        throw new Error(cuboaiT('Invalid configuration (config is undefined)'));
       }
       if (this._proxy) {                                   // hosting another card: it gets the change
         this._config = config;
@@ -5630,7 +5909,7 @@ class CuboAICameraCard extends HTMLElement {
         if (toggleRepeatBtn) {
           let rColor = this._repeatMode === 'off' ? 'inherit' : '#4caf50';
           let rIcon = this._repeatMode === 'one' ? 'mdi:repeat-once' : 'mdi:repeat';
-          toggleRepeatBtn.innerHTML = `<ha-icon icon="${rIcon}" style="--mdc-icon-size: 14px; color: ${rColor};"></ha-icon> <span>Repeat: ${this._repeatMode.toUpperCase()}</span>`;
+          toggleRepeatBtn.innerHTML = `<ha-icon icon="${rIcon}" style="--mdc-icon-size: 14px; color: ${rColor};"></ha-icon> <span>${cuboaiRepeatText(this._repeatMode)}</span>`;
         }
       }
     }
@@ -5663,9 +5942,9 @@ class CuboAICameraCard extends HTMLElement {
     
     if (nowPlayingDiv && nowPlayingText) {
       if (activeState === 'playing') {
-        let title = 'Unknown Song';
+        let title = cuboaiT('Unknown Song');
         if (isLullabyPlaying) {
-          title = lullabyState.attributes.source || 'Lullaby';
+          title = lullabyState.attributes.source || cuboaiT('Lullaby');
         } else {
           const activeUrl = activeAttributes.media_content_id || activeAttributes.media_title;
           if (activeUrl) {
@@ -5715,12 +5994,12 @@ class CuboAICameraCard extends HTMLElement {
             else if (activeAttributes.media_title && activeAttributes.media_title !== activeAttributes.media_content_id) title = activeAttributes.media_title;
             else title = activeUrl;
           } else {
-            title = activeAttributes.media_title || 'Unknown Song';
+            title = activeAttributes.media_title || cuboaiT('Unknown Song');
           }
         }
-        const artist = isLullabyPlaying ? 'CuboAI Lullaby' : (activeAttributes.media_artist || '');
+        const artist = isLullabyPlaying ? cuboaiT('CuboAI Lullaby') : (activeAttributes.media_artist || '');
         nowPlayingDiv.style.display = 'flex';
-        nowPlayingText.textContent = `Now Playing: ${title}${artist ? ` - ${artist}` : ''}`;
+        nowPlayingText.textContent = cuboaiT('Now Playing: {title}', { title: `${title}${artist ? ` - ${artist}` : ''}` });
         const nowPlayingFrom = this.musicBar.querySelector('#nowPlayingFrom');
         if (nowPlayingFrom) {
           let fromText = '';
@@ -5752,7 +6031,7 @@ class CuboAICameraCard extends HTMLElement {
           this._queueIndex = -1;
           const playAllBtn = this.musicBar.querySelector('#playAllBtn');
           if (playAllBtn) {
-            playAllBtn.textContent = 'Play';
+            playAllBtn.textContent = cuboaiT('Play');
             playAllBtn.style.background = '#4caf50';
           }
         }
@@ -5822,9 +6101,9 @@ class CuboAICameraCard extends HTMLElement {
     box.style.display = 'flex';
     const lullaby = target.kind === 'lullaby';
     const kindEl = this.musicBar.querySelector('#nowVolKind');
-    const label = lullaby ? 'Lullaby' : 'Song';
+    const label = lullaby ? cuboaiT('Lullaby') : cuboaiT('Song');
     if (kindEl && kindEl.textContent !== label) kindEl.textContent = label;
-    box.title = lullaby ? 'Lullaby volume (the camera\'s own level)' : 'Song volume (streamed to the speaker)';
+    box.title = lullaby ? cuboaiT('Lullaby volume (the camera\'s own level)') : cuboaiT('Song volume (streamed to the speaker)');
     if (this._volDragging) return;                       // the user is holding the slider
     if (target.percent == null) return;
     const bar = this.musicBar.querySelector('#volBar');
@@ -5848,7 +6127,7 @@ if (!window.customCards.some(c => c.type === 'cuboai-camera-card')) {
   window.customCards.push({
     type: 'cuboai-camera-card',
     name: 'CuboAI Camera',
-    description: 'Zero-config CuboAI Live View with Two-Way Audio',
+    get description() { return cuboaiT('Zero-config CuboAI Live View with Two-Way Audio'); },
     preview: true
   });
 }
@@ -5870,10 +6149,40 @@ if (!window.customCards.some(c => c.type === 'cuboai-camera-card')) {
 // would silently 404 on every install that has not had it added.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// States used to be the English text a person reads ("in crib"); they are plain
+// keys now ("in_crib"), so that Home Assistant can translate them. A row written
+// for the old text still has to match, and so does what the recorder stored
+// before the update -- a night is drawn from both on the day of the switch.
+const CUBOAI_OLD_STATES = {
+  'in crib': 'in_crib',
+  'not in crib': 'not_in_crib',
+  'out of crib (caregiver?)': 'out_of_crib',
+  'flagged active': 'flagged_active',
+  'not flagged': 'not_flagged',
+  'sleep/privacy mode': 'sleep_privacy',
+  'No subscription': 'no_subscription',
+  'On': 'on', 'Off': 'off', 'Auto': 'auto',
+  'High': 'high', 'Medium': 'medium', 'Low': 'low',
+};
+
+function cuboaiStateKey(state) {
+  const s = String(state);
+  if (/^strong \(.+\)$/.test(s)) return 'strong';
+  return Object.prototype.hasOwnProperty.call(CUBOAI_OLD_STATES, s) ? CUBOAI_OLD_STATES[s] : s;
+}
+
+// Equal, or the old and the new form of one state. Two OLD forms are only ever
+// compared as they are: a row for "strong (3)" must not pick up "strong (2)".
+function cuboaiSameState(want, value) {
+  const w = String(want);
+  const v = String(value);
+  return w === v || cuboaiStateKey(w) === v || w === cuboaiStateKey(v);
+}
+
 class CuboAITimelineCard extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.rows) || !config.rows.length) {
-      throw new Error("cuboai-timeline-card: 'rows' is required");
+      throw new Error(cuboaiT("cuboai-timeline-card: 'rows' is required"));
     }
     // A row that names no entity is unreadable for an events row -- there is
     // no history reply to come back empty, so it would draw a silent blank
@@ -5881,7 +6190,7 @@ class CuboAITimelineCard extends HTMLElement {
     // without validation and a throw here would break existing dashboards.
     for (const row of config.rows) {
       if (this._eventsAttr(row) && !(row && row.entity)) {
-        throw new Error("cuboai-timeline-card: an 'events' row needs an 'entity'");
+        throw new Error(cuboaiT("cuboai-timeline-card: an 'events' row needs an 'entity'"));
       }
     }
     this._config = config;
@@ -5908,6 +6217,7 @@ class CuboAITimelineCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    cuboaiSetLanguage(hass);
     // Hours of history is a websocket round trip against the recorder.
     // Refetching on every state tick would hammer it and make the card blink.
     const now = Date.now();
@@ -6016,7 +6326,7 @@ class CuboAITimelineCard extends HTMLElement {
       });
       this._render(history, start, axisEnd, null, end);
     } catch (err) {
-      this._render(null, start, axisEnd, (err && err.message) || "History unavailable", end);
+      this._render(null, start, axisEnd, (err && err.message) || cuboaiT('History unavailable'), end);
     }
   }
 
@@ -6037,7 +6347,7 @@ class CuboAITimelineCard extends HTMLElement {
       if (v === "unavailable" || v === "unknown") return false;
       if (row.above !== undefined) return Number(v) >= Number(row.above);
       const want = Array.isArray(row.match) ? row.match : [row.match];
-      return want.some((w) => String(w) === String(v));
+      return want.some((w) => cuboaiSameState(w, v));
     };
 
     let open = null;
@@ -6155,8 +6465,9 @@ class CuboAITimelineCard extends HTMLElement {
       .replace(/_/g, " ")
       .toLowerCase()
       .trim();
-    if (!t) return "Alert";
-    return t.charAt(0).toUpperCase() + t.slice(1);
+    if (!t) return cuboaiT('Alert');
+    // The types are free-form: one without a translation shows its own English name.
+    return cuboaiT(t.charAt(0).toUpperCase() + t.slice(1));
   }
 
   _shell() {
@@ -6250,10 +6561,10 @@ class CuboAITimelineCard extends HTMLElement {
     const pct = (t) => ((t - start.getTime()) / span) * 100;
 
     const stamp = (d) =>
-      d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+      d.toLocaleString(cuboaiDateLocale(), { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const when = document.createElement("div");
     when.className = "tl-when";
-    when.textContent = `${stamp(start)} – ${stamp(end)} · ${Math.round(span / 3600e3)}h`;
+    when.textContent = `${stamp(start)} – ${stamp(end)} · ${cuboaiT('{h}h', { h: Math.round(span / 3600e3) })}`;
     body.appendChild(when);
 
     // Marks, at whatever spacing keeps them from colliding. A week at six
@@ -6308,10 +6619,10 @@ class CuboAITimelineCard extends HTMLElement {
           mk.className = "tl-mark";
           mk.style.left = pct(m.t) + "%";
           mk.style.background = row.color || "#ff453a";
-          const at = new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          const at = new Date(m.t).toLocaleTimeString(cuboaiDateLocale(), { hour: "2-digit", minute: "2-digit" });
           const text =
             `${row.label || row.entity} · ${this._eventLabel(m.type)} · ${at}` +
-            (m.image ? " · photo" : "");
+            (m.image ? ` · ${cuboaiT('photo')}` : "");
           mk.title = text;
           mk.addEventListener("click", (ev) => {
             ev.stopPropagation();
@@ -6348,9 +6659,11 @@ class CuboAITimelineCard extends HTMLElement {
         // so every span gets a floor it can actually be seen and tapped at.
         seg.style.width = Math.max(pct(s.to) - pct(s.from), 0.6) + "%";
         seg.style.background = row.color || "#5e5ce6";
-        const fmt = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const fmt = (d) => d.toLocaleTimeString(cuboaiDateLocale(), { hour: "2-digit", minute: "2-digit" });
         const mins = Math.round((s.to - s.from) / 60000);
-        const dur = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+        const dur = mins >= 60
+          ? cuboaiT('{h}h {m}m', { h: Math.floor(mins / 60), m: mins % 60 })
+          : cuboaiT('{m}m', { m: mins });
         const text = `${row.label || row.entity} · ${fmt(new Date(s.from))}–${fmt(new Date(s.to))} · ${dur}`;
         seg.title = text;
         seg.addEventListener("click", (ev) => {
@@ -6379,7 +6692,7 @@ class CuboAITimelineCard extends HTMLElement {
       lab.className = "tl-tick";
       lab.style.left = pct(t) + "%";
       lab.textContent = daily
-        ? new Date(t).toLocaleDateString([], { weekday: "short" })
+        ? new Date(t).toLocaleDateString(cuboaiDateLocale(), { weekday: "short" })
         : String(new Date(t).getHours()).padStart(2, "0");
       ticks.appendChild(lab);
     }
@@ -6415,19 +6728,19 @@ class CuboAITimelineCard extends HTMLElement {
         // An entity id that does not exist returns [] exactly like a quiet
         // night does. Silence about a typo is the worst of both.
         if (this._hass && this._hass.states && !this._hass.states[row.entity]) {
-          pc.textContent = "sensor not found";
-          pc.title = `No entity named ${row.entity}`;
+          pc.textContent = cuboaiT('sensor not found');
+          pc.title = cuboaiT('No entity named {entity}', { entity: row.entity });
         } else {
-          pc.textContent = n === 1 ? "1 recent alert" : `${n} recent alerts`;
+          pc.textContent = n === 1 ? cuboaiT('1 recent alert') : cuboaiT('{n} recent alerts', { n });
         }
-        pc.title = "Only the most recent alerts the integration keeps are available.";
+        pc.title = cuboaiT('Only the most recent alerts the integration keeps are available.');
       } else if (historyFailed) {
         // The recorder did not answer, so this lane has no data -- and 0% is a
         // claim about the night, not an admission of not knowing. `_spans`
         // already refuses that conflation for `unavailable` readings; the
         // legend must not undo it one line later.
         pc.textContent = "—";
-        pc.title = "No history returned for this window.";
+        pc.title = cuboaiT('No history returned for this window.');
       } else {
         pc.textContent = `${Math.round((100 * (covered.get(row) || 0)) / (dataSpan || span))}%`;
       }
@@ -6439,15 +6752,15 @@ class CuboAITimelineCard extends HTMLElement {
     this._detail = document.createElement("div");
     this._detail.className = "tl-detail empty";
     this._detail.textContent = anyEvents
-      ? "Tap a bar or a marker for detail, or an icon for the sensor."
-      : "Tap a bar for its times, or an icon for the sensor.";
+      ? cuboaiT('Tap a bar or a marker for detail, or an icon for the sensor.')
+      : cuboaiT('Tap a bar for its times, or an icon for the sensor.');
     body.appendChild(this._detail);
 
     // An empty chart and a broken one look identical otherwise.
     if (!drew) {
       const p = document.createElement("div");
       p.className = "tl-note";
-      p.textContent = "Nothing recorded in this window.";
+      p.textContent = cuboaiT('Nothing recorded in this window.');
       body.appendChild(p);
     }
   }
@@ -6460,6 +6773,6 @@ if (!window.customCards.some((c) => c.type === "cuboai-timeline-card")) {
   window.customCards.push({
     type: "cuboai-timeline-card",
     name: "CuboAI Timeline",
-    description: "One row per sensor, all on a single shared time axis.",
+    get description() { return cuboaiT('One row per sensor, all on a single shared time axis.'); },
   });
 }

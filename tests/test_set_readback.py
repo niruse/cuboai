@@ -45,7 +45,6 @@ class _FakeEntity:
         self.coordinator.data = {"cameras": {}}
         self._device_id = "SW05TESTDEVICE01"
         self.entity_id = "switch.test_baby_presence"
-        self._attr_name = "Test Baby Presence"
         self.written = 0
 
     def async_write_ha_state(self):
