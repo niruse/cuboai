@@ -12,6 +12,7 @@ from .const import (
     live_stream_name,
     nvr_stream_name,
 )
+from .entity import CuboTranslatedEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,12 +93,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(sensors)
 
 
-class CuboBabyInfoSensor(CoordinatorEntity, SensorEntity):
+class CuboBabyInfoSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Baby Info {baby_name}"
+        self._attr_translation_key = "baby_info"
+        self._object_id_name = f"CuboAI Baby Info {baby_name}"
         self._attr_unique_id = f"cuboai_baby_info_{device_id}"
 
     @property
@@ -127,10 +129,12 @@ class CuboBabyInfoSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboMediaLibrarySensor(SensorEntity):
+class CuboMediaLibrarySensor(CuboTranslatedEntity, SensorEntity):
     def __init__(self, hass):
         self.hass = hass
-        self._attr_name = "CuboAI Media Library"
+        # No name of its own: it is the device's main entity and carries its name.
+        self._attr_name = None
+        self._attr_translation_key = "media_library"
         self._attr_unique_id = "cuboai_media_library_global"
         self._attr_icon = "mdi:music-box-multiple"
         self._attr_native_value = "active"
@@ -169,12 +173,13 @@ class CuboMediaLibrarySensor(SensorEntity):
         return {"custom_songs": [], "playlists": [], "settings": {}}
 
 
-class CuboLastAlertSensor(CoordinatorEntity, SensorEntity):
+class CuboLastAlertSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Last Alert {baby_name}"
+        self._attr_translation_key = "last_alert"
+        self._object_id_name = f"CuboAI Last Alert {baby_name}"
         self._attr_unique_id = f"cuboai_last_alert_{device_id}"
 
     @property
@@ -198,12 +203,13 @@ class CuboLastAlertSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboSessionHistorySensor(CoordinatorEntity, SensorEntity):
+class CuboSessionHistorySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Session History {baby_name}"
+        self._attr_translation_key = "session_history"
+        self._object_id_name = f"CuboAI Session History {baby_name}"
         self._attr_unique_id = f"cuboai_session_history_{device_id}"
         self._attr_icon = "mdi:history"
 
@@ -235,12 +241,13 @@ class CuboSessionHistorySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboCameraStateSensor(CoordinatorEntity, SensorEntity):
+class CuboCameraStateSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Camera State {baby_name}"
+        self._attr_translation_key = "camera_state"
+        self._object_id_name = f"CuboAI Camera State {baby_name}"
         self._attr_unique_id = f"cuboai_camera_state_{device_id}"
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = ["online", "offline", "unknown"]
@@ -269,11 +276,12 @@ class CuboCameraStateSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboSubscriptionSensor(CoordinatorEntity, SensorEntity):
+class CuboSubscriptionSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, entry_id):
         super().__init__(coordinator)
         self._entry_id = entry_id
-        self._attr_name = "CuboAI Subscription"
+        self._attr_translation_key = "subscription"
+        self._object_id_name = "CuboAI Subscription"
         self._attr_unique_id = f"cuboai_subscription_{entry_id}"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
@@ -282,7 +290,7 @@ class CuboSubscriptionSensor(CoordinatorEntity, SensorEntity):
         sub = self.coordinator.data.get("subscription")
         if sub:
             return sub.get("status", "unknown")
-        return "No subscription"
+        return "no_subscription"
 
     @property
     def extra_state_attributes(self):
@@ -302,12 +310,13 @@ class CuboSubscriptionSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboLastUpdateSensor(CoordinatorEntity, SensorEntity):
+class CuboLastUpdateSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Last Update {baby_name}"
+        self._attr_translation_key = "last_update"
+        self._object_id_name = f"CuboAI Last Update {baby_name}"
         self._attr_unique_id = f"cuboai_last_update_{device_id}"
         self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -331,12 +340,13 @@ class CuboLastUpdateSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboTemperatureSensor(CoordinatorEntity, SensorEntity):
+class CuboTemperatureSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Temperature {baby_name}"
+        self._attr_translation_key = "temperature"
+        self._object_id_name = f"CuboAI Temperature {baby_name}"
         self._attr_unique_id = f"cuboai_temperature_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -356,12 +366,13 @@ class CuboTemperatureSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboHumiditySensor(CoordinatorEntity, SensorEntity):
+class CuboHumiditySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Humidity {baby_name}"
+        self._attr_translation_key = "humidity"
+        self._object_id_name = f"CuboAI Humidity {baby_name}"
         self._attr_unique_id = f"cuboai_humidity_{device_id}"
         self._attr_device_class = SensorDeviceClass.HUMIDITY
         self._attr_native_unit_of_measurement = "%"
@@ -381,19 +392,20 @@ class CuboHumiditySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboAIFirmwareSensor(CoordinatorEntity, SensorEntity):
+class CuboAIFirmwareSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Firmware {baby_name}"
+        self._attr_translation_key = "firmware"
+        self._object_id_name = f"CuboAI Firmware {baby_name}"
         self._attr_unique_id = f"cuboai_firmware_{device_id}"
         self._attr_icon = "mdi:information-outline"
 
     @property
     def native_value(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
-        return cam.get("local", {}).get("firmware_version", "Unknown")
+        return cam.get("local", {}).get("firmware_version")
 
     @property
     def device_info(self):
@@ -405,12 +417,20 @@ class CuboAIFirmwareSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboCryDetectSensor(CoordinatorEntity, SensorEntity):
+def _on_off(val):
+    """The state of an on/off setting; None (unknown) when the camera did not say."""
+    if val is None:
+        return None
+    return "on" if val else "off"
+
+
+class CuboCryDetectSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Cry Detection Status {baby_name}"
+        self._attr_translation_key = "cry_detection_status"
+        self._object_id_name = f"CuboAI Cry Detection Status {baby_name}"
         self._attr_unique_id = f"cuboai_cry_detect_{device_id}"
         self._attr_icon = "mdi:baby-face-outline"
 
@@ -418,7 +438,7 @@ class CuboCryDetectSensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
         val = cam.get("local", {}).get("cry_detect")
-        return "On" if val else "Off" if val is False else "Unknown"
+        return _on_off(val)
 
     @property
     def device_info(self):
@@ -430,12 +450,13 @@ class CuboCryDetectSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboCoughDetectSensor(CoordinatorEntity, SensorEntity):
+class CuboCoughDetectSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Cough Detection Status {baby_name}"
+        self._attr_translation_key = "cough_detection_status"
+        self._object_id_name = f"CuboAI Cough Detection Status {baby_name}"
         self._attr_unique_id = f"cuboai_cough_detect_{device_id}"
         self._attr_icon = "mdi:account-voice"
 
@@ -443,7 +464,7 @@ class CuboCoughDetectSensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
         val = cam.get("local", {}).get("cough_detect")
-        return "On" if val else "Off" if val is False else "Unknown"
+        return _on_off(val)
 
     @property
     def device_info(self):
@@ -455,12 +476,13 @@ class CuboCoughDetectSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboSleepSafetySensor(CoordinatorEntity, SensorEntity):
+class CuboSleepSafetySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Sleep Safety Status {baby_name}"
+        self._attr_translation_key = "sleep_safety_status"
+        self._object_id_name = f"CuboAI Sleep Safety Status {baby_name}"
         self._attr_unique_id = f"cuboai_sleep_safety_{device_id}"
         self._attr_icon = "mdi:shield-check"
 
@@ -468,7 +490,7 @@ class CuboSleepSafetySensor(CoordinatorEntity, SensorEntity):
     def native_value(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
         val = cam.get("local", {}).get("sleep_safety")
-        return "On" if val else "Off" if val is False else "Unknown"
+        return _on_off(val)
 
     @property
     def extra_state_attributes(self):
@@ -489,12 +511,13 @@ class CuboSleepSafetySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWebRTCStreamSensor(CoordinatorEntity, SensorEntity):
+class CuboWebRTCStreamSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WebRTC Stream {baby_name}"
+        self._attr_translation_key = "webrtc_stream"
+        self._object_id_name = f"CuboAI WebRTC Stream {baby_name}"
         self._attr_unique_id = f"cuboai_webrtc_stream_{device_id}"
         self._attr_icon = "mdi:cctv"
 
@@ -584,12 +607,13 @@ class CuboWebRTCStreamSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWifiSensor(CoordinatorEntity, SensorEntity):
+class CuboWifiSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WiFi Quality {baby_name}"
+        self._attr_translation_key = "wifi_quality"
+        self._object_id_name = f"CuboAI WiFi Quality {baby_name}"
         self._attr_unique_id = f"cuboai_wifi_{device_id}"
         self._attr_icon = "mdi:wifi"
         self._attr_native_unit_of_measurement = "%"
@@ -610,12 +634,13 @@ class CuboWifiSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWifiSSIDSensor(CoordinatorEntity, SensorEntity):
+class CuboWifiSSIDSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WiFi SSID {baby_name}"
+        self._attr_translation_key = "wifi_ssid"
+        self._object_id_name = f"CuboAI WiFi SSID {baby_name}"
         self._attr_unique_id = f"cuboai_ssid_{device_id}"
         self._attr_icon = "mdi:wifi-cog"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -635,12 +660,13 @@ class CuboWifiSSIDSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboConnectionModeSensor(CoordinatorEntity, SensorEntity):
+class CuboConnectionModeSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Connection Mode {baby_name}"
+        self._attr_translation_key = "connection_mode"
+        self._object_id_name = f"CuboAI Connection Mode {baby_name}"
         self._attr_unique_id = f"cuboai_conn_mode_{device_id}"
         self._attr_icon = "mdi:network"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -660,12 +686,13 @@ class CuboConnectionModeSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboConnectedUsersSensor(CoordinatorEntity, SensorEntity):
+class CuboConnectedUsersSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Connected Users {baby_name}"
+        self._attr_translation_key = "connected_users"
+        self._object_id_name = f"CuboAI Connected Users {baby_name}"
         self._attr_unique_id = f"cuboai_users_{device_id}"
         self._attr_icon = "mdi:account-group"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -697,7 +724,7 @@ def _mat_connected(state) -> bool:
     return state is not None and state != 0 and state != "none"
 
 
-class CuboMatBPMSensor(CoordinatorEntity, SensorEntity):
+class CuboMatBPMSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -707,7 +734,8 @@ class CuboMatBPMSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Mat BPM {baby_name}"
+        self._attr_translation_key = "mat_bpm"
+        self._object_id_name = f"CuboAI Mat BPM {baby_name}"
         self._attr_unique_id = f"cuboai_mat_bpm_{device_id}"
         self._attr_icon = "mdi:heart-pulse"
         self._attr_native_unit_of_measurement = "bpm"
@@ -728,7 +756,7 @@ class CuboMatBPMSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboMatStateSensor(CoordinatorEntity, SensorEntity):
+class CuboMatStateSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -740,7 +768,8 @@ class CuboMatStateSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Mat State {baby_name}"
+        self._attr_translation_key = "mat_state"
+        self._object_id_name = f"CuboAI Mat State {baby_name}"
         self._attr_unique_id = f"cuboai_mat_state_{device_id}"
         self._attr_icon = "mdi:bed"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -761,7 +790,7 @@ class CuboMatStateSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboThermometerSensor(CoordinatorEntity, SensorEntity):
+class CuboThermometerSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -771,7 +800,8 @@ class CuboThermometerSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Thermometer Temperature {baby_name}"
+        self._attr_translation_key = "thermometer_temperature"
+        self._object_id_name = f"CuboAI Thermometer Temperature {baby_name}"
         self._attr_unique_id = f"cuboai_smart_temp_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -791,12 +821,13 @@ class CuboThermometerSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboStandTypeSensor(CoordinatorEntity, SensorEntity):
+class CuboStandTypeSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Stand Type {baby_name}"
+        self._attr_translation_key = "stand_type"
+        self._object_id_name = f"CuboAI Stand Type {baby_name}"
         self._attr_unique_id = f"cuboai_stand_{device_id}"
         self._attr_icon = "mdi:human-cane"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -816,7 +847,7 @@ class CuboStandTypeSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboMatBatterySensor(CoordinatorEntity, SensorEntity):
+class CuboMatBatterySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -826,7 +857,8 @@ class CuboMatBatterySensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Mat Battery {baby_name}"
+        self._attr_translation_key = "mat_battery"
+        self._object_id_name = f"CuboAI Mat Battery {baby_name}"
         self._attr_unique_id = f"cuboai_mat_battery_{device_id}"
         self._attr_device_class = SensorDeviceClass.BATTERY
         self._attr_native_unit_of_measurement = "%"
@@ -847,7 +879,7 @@ class CuboMatBatterySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboThermometerBatterySensor(CoordinatorEntity, SensorEntity):
+class CuboThermometerBatterySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -857,7 +889,8 @@ class CuboThermometerBatterySensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Thermometer Battery {baby_name}"
+        self._attr_translation_key = "thermometer_battery"
+        self._object_id_name = f"CuboAI Thermometer Battery {baby_name}"
         self._attr_unique_id = f"cuboai_smart_temp_battery_{device_id}"
         self._attr_device_class = SensorDeviceClass.BATTERY
         self._attr_native_unit_of_measurement = "%"
@@ -878,12 +911,13 @@ class CuboThermometerBatterySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboIPAddressSensor(CoordinatorEntity, SensorEntity):
+class CuboIPAddressSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI IP Address {baby_name}"
+        self._attr_translation_key = "ip_address"
+        self._object_id_name = f"CuboAI IP Address {baby_name}"
         self._attr_unique_id = f"cuboai_ip_{device_id}"
         self._attr_icon = "mdi:ip-network"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -903,12 +937,13 @@ class CuboIPAddressSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboMACAddressSensor(CoordinatorEntity, SensorEntity):
+class CuboMACAddressSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI MAC Address {baby_name}"
+        self._attr_translation_key = "mac_address"
+        self._object_id_name = f"CuboAI MAC Address {baby_name}"
         self._attr_unique_id = f"cuboai_mac_{device_id}"
         self._attr_icon = "mdi:network"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -928,12 +963,13 @@ class CuboMACAddressSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWiFiRSSISensor(CoordinatorEntity, SensorEntity):
+class CuboWiFiRSSISensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WiFi RSSI {baby_name}"
+        self._attr_translation_key = "wifi_rssi"
+        self._object_id_name = f"CuboAI WiFi RSSI {baby_name}"
         self._attr_unique_id = f"cuboai_rssi_{device_id}"
         self._attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
         self._attr_native_unit_of_measurement = "dBm"
@@ -954,12 +990,13 @@ class CuboWiFiRSSISensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWiFiNoiseSensor(CoordinatorEntity, SensorEntity):
+class CuboWiFiNoiseSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WiFi Noise {baby_name}"
+        self._attr_translation_key = "wifi_noise"
+        self._object_id_name = f"CuboAI WiFi Noise {baby_name}"
         self._attr_unique_id = f"cuboai_noise_{device_id}"
         self._attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
         self._attr_native_unit_of_measurement = "dBm"
@@ -980,12 +1017,13 @@ class CuboWiFiNoiseSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboWiFiChannelSensor(CoordinatorEntity, SensorEntity):
+class CuboWiFiChannelSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI WiFi Channel {baby_name}"
+        self._attr_translation_key = "wifi_channel"
+        self._object_id_name = f"CuboAI WiFi Channel {baby_name}"
         self._attr_unique_id = f"cuboai_channel_{device_id}"
         self._attr_icon = "mdi:router-wireless"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -1005,12 +1043,13 @@ class CuboWiFiChannelSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboTempAlertHighSensor(CoordinatorEntity, SensorEntity):
+class CuboTempAlertHighSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Temp Alert High {baby_name}"
+        self._attr_translation_key = "temp_alert_high"
+        self._object_id_name = f"CuboAI Temp Alert High {baby_name}"
         self._attr_unique_id = f"cuboai_temp_alert_high_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -1030,12 +1069,13 @@ class CuboTempAlertHighSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboTempAlertLowSensor(CoordinatorEntity, SensorEntity):
+class CuboTempAlertLowSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Temp Alert Low {baby_name}"
+        self._attr_translation_key = "temp_alert_low"
+        self._object_id_name = f"CuboAI Temp Alert Low {baby_name}"
         self._attr_unique_id = f"cuboai_temp_alert_low_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -1055,12 +1095,13 @@ class CuboTempAlertLowSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboHumiAlertHighSensor(CoordinatorEntity, SensorEntity):
+class CuboHumiAlertHighSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Humidity Alert High {baby_name}"
+        self._attr_translation_key = "humidity_alert_high"
+        self._object_id_name = f"CuboAI Humidity Alert High {baby_name}"
         self._attr_unique_id = f"cuboai_humi_alert_high_{device_id}"
         self._attr_device_class = SensorDeviceClass.HUMIDITY
         self._attr_native_unit_of_measurement = "%"
@@ -1080,12 +1121,13 @@ class CuboHumiAlertHighSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboHumiAlertLowSensor(CoordinatorEntity, SensorEntity):
+class CuboHumiAlertLowSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Humidity Alert Low {baby_name}"
+        self._attr_translation_key = "humidity_alert_low"
+        self._object_id_name = f"CuboAI Humidity Alert Low {baby_name}"
         self._attr_unique_id = f"cuboai_humi_alert_low_{device_id}"
         self._attr_device_class = SensorDeviceClass.HUMIDITY
         self._attr_native_unit_of_measurement = "%"
@@ -1105,7 +1147,7 @@ class CuboHumiAlertLowSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboFeverAlertHighSensor(CoordinatorEntity, SensorEntity):
+class CuboFeverAlertHighSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -1115,7 +1157,8 @@ class CuboFeverAlertHighSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Fever Alert High {baby_name}"
+        self._attr_translation_key = "fever_alert_high"
+        self._object_id_name = f"CuboAI Fever Alert High {baby_name}"
         self._attr_unique_id = f"cuboai_fever_alert_high_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -1135,7 +1178,7 @@ class CuboFeverAlertHighSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboFeverAlertLowSensor(CoordinatorEntity, SensorEntity):
+class CuboFeverAlertLowSensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
@@ -1145,7 +1188,8 @@ class CuboFeverAlertLowSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Fever Alert Low {baby_name}"
+        self._attr_translation_key = "fever_alert_low"
+        self._object_id_name = f"CuboAI Fever Alert Low {baby_name}"
         self._attr_unique_id = f"cuboai_fever_alert_low_{device_id}"
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = "°C"
@@ -1165,12 +1209,13 @@ class CuboFeverAlertLowSensor(CoordinatorEntity, SensorEntity):
         }
 
 
-class CuboCrySensitivitySensor(CoordinatorEntity, SensorEntity):
+class CuboCrySensitivitySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator, device_id, baby_name):
         super().__init__(coordinator)
         self._device_id = device_id
         self._baby_name = baby_name
-        self._attr_name = f"CuboAI Cry Sensitivity {baby_name}"
+        self._attr_translation_key = "cry_sensitivity"
+        self._object_id_name = f"CuboAI Cry Sensitivity {baby_name}"
         self._attr_unique_id = f"cuboai_cry_sensitivity_{device_id}"
         self._attr_icon = "mdi:tune"
 
@@ -1179,11 +1224,11 @@ class CuboCrySensitivitySensor(CoordinatorEntity, SensorEntity):
         cam = self.coordinator.data.get("cameras", {}).get(self._device_id, {})
         val = cam.get("local", {}).get("cry_detect_sensitivity")
         if val == 1:
-            return "High"
+            return "high"
         if val == 2:
-            return "Medium"
+            return "medium"
         if val == 3:
-            return "Low"
+            return "low"
         return val
 
     @property
@@ -1225,7 +1270,38 @@ HISTORY_SENSORS = (
 )
 
 
-class CuboHistorySensor(CoordinatorEntity, SensorEntity):
+#: The library's phrases as Home Assistant states. A state that has translations
+#: must be a plain key (hassfest allows only a-z, 0-9, - and _), so the wording a
+#: person reads lives in strings.json and translations/, not here.
+HISTORY_STATES = {
+    "in crib": "in_crib",
+    "not in crib": "not_in_crib",
+    "out of crib (caregiver?)": "out_of_crib",
+    "flagged active": "flagged_active",
+    "not flagged": "not_flagged",
+    "still": "still",
+    "moving": "moving",
+    "recording": "recording",
+    "sleep/privacy mode": "sleep_privacy",
+}
+
+
+def _history_state(note: str) -> str:
+    """The state key for one of the library's notes.
+
+    Notes come as "short phrase — longer explanation"; only the phrase says the
+    state, and the whole note stays in the `note` attribute. Strong motion comes
+    as "strong (3)": the number has no upper bound, so it cannot be part of a
+    translatable state and is read from `raw_value` instead. A phrase this table
+    does not know is shown as it is rather than hidden.
+    """
+    phrase = note.split(" — ")[0].strip()
+    if phrase.startswith("strong"):
+        return "strong"
+    return HISTORY_STATES.get(phrase, phrase)
+
+
+class CuboHistorySensor(CuboTranslatedEntity, CoordinatorEntity, SensorEntity):
     """One reading from the camera's on-board DVR history (s_log).
 
     This is a genuinely different source from the live sensors: it lags about a
@@ -1247,7 +1323,8 @@ class CuboHistorySensor(CoordinatorEntity, SensorEntity):
         # cuboai-tutk library, tutk/cuboai_sensors.py, is the
         # state) rather than measurements (the number is the state).
         self._labelled = labelled
-        self._attr_name = f"CuboAI {label} {baby_name}"
+        self._attr_translation_key = field
+        self._object_id_name = f"CuboAI {label} {baby_name}"
         self._attr_unique_id = f"cuboai_history_{field}_{device_id}"
         if unit:
             self._attr_native_unit_of_measurement = unit
@@ -1276,8 +1353,8 @@ class CuboHistorySensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self):
-        # The human-readable note the library derives ('in crib' / 'not in
-        # crib', 'still' / 'moving', 'recording').
+        # The note the library derives ('in crib' / 'not in crib', 'still' /
+        # 'moving', 'recording'), as a translatable state.
         reading = self._reading
         if not self._labelled:
             # A measurement (noise, 0-100) is always its number. The bundled
@@ -1288,11 +1365,7 @@ class CuboHistorySensor(CoordinatorEntity, SensorEntity):
             return reading.get("value")
         note = reading.get("note")
         if note:
-            # Notes come as "short phrase — longer explanation"; wellbeing's
-            # runs to a full sentence about firmware tinting, which is no use
-            # as a state and would blow past Home Assistant's 255-char limit
-            # for a longer one. The explanation stays in `note`.
-            return note.split(" — ")[0].strip()
+            return _history_state(note)
         # A value the camera reports confidently, for which the library has no
         # phrase, is still a value. Reporting unknown instead was wrong in a
         # way that only showed up against real history: baby_present reads 0

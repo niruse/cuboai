@@ -1,0 +1,451 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "CuboAI-Anmeldung",
+        "description": "Gib die Zugangsdaten deines CuboAI-Kontos ein.",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "mfa": {
+        "title": "Zwei-Faktor-Authentifizierung",
+        "description": "Gib den Bestätigungscode ein ({mfa_type}).",
+        "data": {
+          "mfa_code": "Bestätigungscode"
+        }
+      },
+      "select_cameras": {
+        "title": "Kameras auswählen",
+        "description": "Wähle aus, welche Kameras deines CuboAI-Kontos hinzugefügt werden sollen. Nichts wird automatisch hinzugefügt – du kannst das später in den Optionen der Integration ändern.",
+        "data": {
+          "cameras": "Hinzuzufügende Kameras"
+        }
+      },
+      "config": {
+        "title": "CuboAI-Integration konfigurieren",
+        "description": "Lege fest, wie Alarme und Downloads deiner CuboAI-Kameras behandelt werden.",
+        "data": {
+          "download_images": "Alarmbilder lokal herunterladen",
+          "alerts_count": "Anzahl der Alarme, die in den Attributen behalten werden",
+          "hours_back": "Zeitfenster für die Suche nach Alarmen (Stunden)",
+          "update_interval": "Aktualisierungsintervall (Sekunden)",
+          "enable_debug_logs": "Debug-Protokolle aktivieren",
+          "history_sensors": "Sensoren für Baby-Anwesenheit und Aufzeichnungsverlauf",
+          "rtsp_port": "RTSP-Port für den lokalen Kamerastream",
+          "unifi_protect_enabled": "Erste Kamera für UniFi Protect bereitstellen (ONVIF)",
+          "unifi_protect_username": "UniFi-Protect-Benutzername",
+          "unifi_protect_password": "UniFi-Protect-Passwort",
+          "max_saved_photos": "Maximale Anzahl gespeicherter Fotos"
+        },
+        "data_description": {
+          "rtsp_port": "Port für die eigene Streaming-Engine der Integration. Sie hilft sich selbst: Ist der gewählte Port schon belegt, wechselt sie automatisch zum nächsten freien. Das in Home Assistant eingebaute go2rtc nutzt normalerweise bereits 8555, daher ist die Vorgabe 8557 hier normal und kein Fehler.",
+          "enable_debug_logs": "Schalte dies ein, wenn du ein Problem meldest. Schreibt vollständige Diagnosedaten für die ganze Integration: `cuboai_debug.log` (Konfigurationsordner, alle Meldungen der Integration), `custom_components/cuboai/bin/go2rtc.log` (Streaming-Engine), `cuboai_last_alert_debug.log` (Alarme) sowie Debug-Meldungen im Home-Assistant-Protokoll. Protokolldateien werden bei 2 MB rotiert. Entferne die Zugangsdaten der Kamera, bevor du sie teilst – siehe die [Anleitung zur Fehlersuche]({docs_url}).",
+          "unifi_protect_enabled": "Damit kann UniFi Protect deine erste Kamera finden und als Drittanbieter-Kamera hinzufügen. Schalte in Protect entweder Settings → System → Discover Third-Party Cameras ein oder füge sie über ihre Adresse hinzu (steht als unifi_protect_address am Sensor „WebRTC-Stream“). Eine Cubo 3 sendet H.265, das Protect unverändert weitergibt: Schalte dafür unter „Konfigurieren“ die Option „Diese Kameras nach H.264 umwandeln“ ein, falls ein Handy oder Browser kein Bild zeigt. Weitere Kameras kannst du später unter „Konfigurieren“ hinzufügen.",
+          "unifi_protect_password": "Gib in Protect denselben Benutzernamen und dasselbe Passwort ein, wenn du danach gefragt wirst. Ohne Passwort fügt Protect keine Kamera hinzu."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Erneut bei CuboAI anmelden",
+        "description": "CuboAI konnte deine Sitzung nicht verlängern. Melde dich mit demselben Konto an, um die Verbindung wiederherzustellen. Deine Kameras und Einstellungen bleiben erhalten.",
+        "data": {
+          "username": "E-Mail",
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "no_cameras_selected": "Wähle mindestens eine Kamera aus.",
+      "auth_failed": "Anmeldung fehlgeschlagen. Bitte prüfe deine Zugangsdaten.",
+      "blocked_for_security": "Der Anmeldedienst von CuboAI hat diese Anmeldung aus Sicherheitsgründen blockiert. Das Passwort ist nicht falsch, es zurückzusetzen hilft also nicht. Warte eine Weile und versuche es erneut aus deinem Heimnetz, ohne VPN.",
+      "invalid_mfa_code": "Ungültiger Bestätigungscode. Bitte versuche es erneut.",
+      "mfa_code_expired": "Der Bestätigungscode ist abgelaufen. Bitte starte die Einrichtung neu.",
+      "mfa_failed": "Die Zwei-Faktor-Bestätigung ist fehlgeschlagen. Bitte versuche es erneut.",
+      "sms_quota_exceeded": "Der SMS-Dienst von CuboAI ist vorübergehend nicht verfügbar. Bitte versuche es später erneut oder nutze, falls möglich, eine Authentifizierungs-App.",
+      "too_many_requests": "Zu viele Versuche. Bitte warte ein paar Minuten und versuche es erneut.",
+      "no_cameras": "Für dieses Konto wurden keine Kameras gefunden.",
+      "unifi_password_required": "UniFi Protect braucht ein Passwort – ohne Passwort fügt es keine Kamera hinzu.",
+      "onvif_port_in_use": "Dieser Port ist bereits belegt – wähle einen anderen für UniFi Protect.",
+      "unifi_protect_other_entry": "UniFi Protect ist in diesem Home Assistant bereits für ein anderes CuboAI-Konto eingeschaltet. Schalte es nur für ein Konto ein; dieses Konto kann mehrere Kameras bereitstellen.",
+      "unifi_protect_no_camera": "Wähle mindestens eine Kamera für UniFi Protect aus.",
+      "onvif_camera_port_in_use": "Der Port, den eine Kamera in UniFi Protect bereits hat, wird jetzt von einem anderen Programm genutzt. Gib ihn frei oder entferne die Kamera in Protect, damit sie einen neuen Port bekommt."
+    },
+    "abort": {
+      "already_configured": "Dieses CuboAI-Konto ist bereits eingerichtet.",
+      "wrong_account": "Melde dich mit demselben CuboAI-Konto an, das dieser Integrationseintrag nutzt.",
+      "reauth_successful": "Die CuboAI-Anmeldung wurde erfolgreich erneuert."
+    }
+  },
+  "options": {
+    "error": {
+      "unifi_protect_audio_unexposed": "Wähle für jedes Mikrofon dieselbe Kamera sowohl in der Kameraliste von Home Assistant als auch in der von UniFi Protect aus.",
+      "vaapi_unavailable": "Es wurden keine zugänglichen Linux-GPU-Rendergeräte gefunden. Wähle „Software“ oder korrigiere GPU-Durchreichung und Berechtigungen und öffne „Konfigurieren“ erneut.",
+      "vaapi_device_unavailable": "Das gewählte GPU-Rendergerät ist nicht mehr zugänglich. Öffne „Konfigurieren“ erneut und wähle ein verfügbares Gerät oder „Software“.",
+      "rtsp_port_in_use": "Dieser Port wird bereits von einem anderen Dienst genutzt – wähle einen anderen.",
+      "nvr_protect_credentials_differ": "UniFi Protect meldet sich mit seinem eigenen Benutzernamen und Passwort am Stream an. Wenn ein NVR-Stream-Passwort gesetzt ist, verwende an beiden Stellen denselben Benutzernamen und dasselbe Passwort oder lass das NVR-Stream-Passwort leer.",
+      "unifi_password_required": "UniFi Protect braucht ein Passwort – ohne Passwort fügt es keine Kamera hinzu.",
+      "onvif_port_in_use": "Dieser Port ist bereits belegt – wähle einen anderen für UniFi Protect.",
+      "unifi_protect_other_entry": "UniFi Protect ist in diesem Home Assistant bereits für ein anderes CuboAI-Konto eingeschaltet. Schalte es nur für ein Konto ein; dieses Konto kann mehrere Kameras bereitstellen.",
+      "unifi_protect_no_camera": "Wähle mindestens eine Kamera für UniFi Protect aus.",
+      "onvif_camera_port_in_use": "Der Port, den eine Kamera in UniFi Protect bereits hat, wird jetzt von einem anderen Programm genutzt. Gib ihn frei oder entferne die Kamera in Protect, damit sie einen neuen Port bekommt."
+    },
+    "step": {
+      "init": {
+        "title": "CuboAI-Optionen",
+        "data": {
+          "cameras": "Hinzuzufügende Kameras (zum Entfernen abwählen)",
+          "cache_youtube_songs": "YouTube-/Spotify-Lieder lokal zwischenspeichern",
+          "nvr_enabled": "RTSP-Stream für NVR bereitstellen (zeigt eine kopierbare URL am Sensor „WebRTC-Stream“)",
+          "nvr_username": "NVR-Stream-Benutzername",
+          "nvr_password": "NVR-Stream-Passwort (LEER lassen für kein Passwort – am besten verträglich mit Hikvision/HiLook)",
+          "download_images": "Alarmbilder lokal herunterladen",
+          "alerts_count": "Anzahl der Alarme, die in den Attributen behalten werden",
+          "hours_back": "Zeitfenster für die Suche nach Alarmen (Stunden)",
+          "update_interval": "Aktualisierungsintervall (Sekunden)",
+          "enable_debug_logs": "Debug-Protokolle aktivieren",
+          "history_sensors": "Sensoren für Baby-Anwesenheit und Aufzeichnungsverlauf",
+          "h264_cameras": "Diese Kameras nach H.264 umwandeln (nötig für HomeKit / HLS mit H.265-Kameras wie der Cubo 3)",
+          "h264_resolution": "Größe des umgewandelten H.264-Bilds",
+          "h264_encoder": "H.264-Encoder",
+          "vaapi_device": "VAAPI-Rendergerät",
+          "rtsp_port": "RTSP-Port für den lokalen Kamerastream",
+          "notify_on_engine_restart": "Benachrichtigen, wenn die Streaming-Engine neu startet",
+          "unifi_protect_enabled": "Kameras für UniFi Protect bereitstellen (ONVIF)",
+          "unifi_protect_audio_cameras": "Mikrofonton für diese Protect-Kameras übertragen",
+          "unifi_protect_audio_gain_db": "Mikrofonverstärkung für Protect (dB)",
+          "unifi_protect_username": "UniFi-Protect-Benutzername",
+          "unifi_protect_password": "UniFi-Protect-Passwort",
+          "unifi_protect_port": "UniFi-Protect-Port (ONVIF) der ersten Kamera",
+          "unifi_protect_cameras": "Kameras für UniFi Protect",
+          "max_saved_photos": "Maximale Anzahl gespeicherter Fotos",
+          "rtsp_timestamp_cameras": "Datum und Uhrzeit in die NVR-Aufnahmen dieser Kameras einblenden"
+        },
+        "data_description": {
+          "rtsp_port": "Port für die eigene Streaming-Engine der Integration. Sie hilft sich selbst: Ist der gewählte Port schon belegt, wechselt sie automatisch zum nächsten freien. Das in Home Assistant eingebaute go2rtc nutzt normalerweise bereits 8555, daher ist die Vorgabe 8557 hier normal und kein Fehler.",
+          "h264_cameras": "Wähle eine Kamera nur aus, wenn sie H.265/HEVC sendet (z. B. Cubo 3 / SW05) und in HomeKit oder der Stream-Ansicht von Home Assistant mit dem Fehler „demuxing timed out“ scheitert. Lass Kameras, die von sich aus H.264 senden (Cubo 2 / CB02), abgewählt – die Umwandlung kostet zusätzliche CPU-Leistung.",
+          "h264_resolution": "1080p behält Full HD bei, mehr zeigt HomeKit nicht. Wähle 720p, wenn der Rechner mit Home Assistant 1080p nicht in Echtzeit umwandeln kann (zum Beispiel ein Raspberry Pi 4): Kommt das Bild nicht hinterher, zeigt HomeKit „Keine Antwort“. Zum Prüfen kannst du die Diagnosedaten herunterladen: Dort steht, ob die Umwandlung zu langsam ist. Gilt nur für die oben ausgewählten Kameras.",
+          "h264_encoder": "„Software“ ist die Vorgabe und die einzige Wahl, wenn in Home Assistant keine les- und schreibbaren Linux-GPU-Rendergeräte gefunden werden. VAAPI beschleunigt die ausgewählten H.264-Kameras, braucht aber einen funktionierenden Treiber und FFmpeg-Unterstützung. Schlägt der Test beim Start fehl, wird auf Software gewechselt; bei einem Fehler im laufenden Stream musst du eventuell selbst auf „Software“ zurückstellen. Verschwindet die gespeicherte GPU, schlägt dieses Formular „Software“ statt einer anderen GPU vor.",
+          "vaapi_device": "Wähle ein erkanntes Linux-GPU-Rendergerät, auf das Home Assistant zugreifen kann. Die Liste prüft nur den Zugriff, nicht die Codec-Unterstützung. Wird nur mit VAAPI genutzt. Bei Containern musst du das GPU-Gerät durchreichen und einen passenden VAAPI-Treiber im Image bereitstellen. Öffne „Konfigurieren“ erneut, nachdem du ein Gerät hinzugefügt oder Berechtigungen geändert hast.",
+          "enable_debug_logs": "Schalte dies ein, wenn du ein Problem meldest. Schreibt vollständige Diagnosedaten für die ganze Integration: `cuboai_debug.log` (Konfigurationsordner, alle Meldungen der Integration), `custom_components/cuboai/bin/go2rtc.log` (Streaming-Engine), `cuboai_last_alert_debug.log` (Alarme) sowie Debug-Meldungen im Home-Assistant-Protokoll. Protokolldateien werden bei 2 MB rotiert. Entferne die Zugangsdaten der Kamera, bevor du sie teilst – siehe die [Anleitung zur Fehlersuche]({docs_url}).",
+          "notify_on_engine_restart": "Die Streaming-Engine wird automatisch neu gestartet, wenn sie unerwartet stoppt. Lass dies eingeschaltet, um davon zu erfahren – früher blieb ein Absturz völlig unbemerkt, und eine Engine, die immer wieder abstürzt, solltest du kennen. Schalte es aus, wenn du die Benachrichtigung nicht sehen möchtest.",
+          "unifi_protect_enabled": "Damit kann UniFi Protect die gewählten Kameras finden und als Drittanbieter-Kameras hinzufügen. Schalte in Protect entweder Settings → System → Discover Third-Party Cameras ein oder füge jede Kamera über ihre Adresse hinzu (steht als unifi_protect_address an ihrem Sensor „WebRTC-Stream“). Jede Kamera bekommt einen eigenen Port. Eine Cubo 3 sendet H.265, das Protect unverändert weitergibt: Wähle sie unter „Diese Kameras nach H.264 umwandeln“ aus, falls ein Handy oder Browser kein Bild zeigt.",
+          "unifi_protect_password": "Gib in Protect denselben Benutzernamen und dasselbe Passwort ein, wenn du danach gefragt wirst. Ohne Passwort fügt Protect keine Kamera hinzu. Ist ein NVR-Stream-Passwort gesetzt, müssen Benutzername und Passwort damit übereinstimmen.",
+          "unifi_protect_port": "Protect merkt sich beim Hinzufügen den Port jeder Kamera, daher werden Ports nie automatisch geändert. Die erste Kamera nutzt diesen Port, jede weitere den nächsten freien.",
+          "unifi_protect_cameras": "Jede Kamera erscheint in Protect unter ihrem Namen aus Home Assistant. Hat eine Kamera einmal einen Port, behält sie ihn, auch wenn du sie abwählst und später wieder auswählst.",
+          "unifi_protect_audio_cameras": "Wähle aus, welche der für Protect bereitgestellten Kameras ihren Mikrofonton übertragen sollen.",
+          "unifi_protect_audio_gain_db": "Gilt für alle Kameras, deren Mikrofonton an Protect geht. 0 lässt den Pegel unverändert, ein positiver Wert verstärkt, ein negativer senkt ihn. Eine Verstärkung hebt auch Hintergrundgeräusche an und begrenzt laute Spitzen.",
+          "rtsp_timestamp_cameras": "Nur in den Stream, den ein NVR aufzeichnet (die nvr_rtsp_url am Sensor „WebRTC-Stream“ der Kamera), wird die Uhrzeit eingeblendet. Live-Ansicht und HomeKit bleiben unverändert. Kostet pro ausgewählter Kamera eine Umwandlung auf diesem Rechner."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "clear_song_cache": {
+        "name": "Lieder-Cache leeren"
+      }
+    },
+    "camera": {
+      "local_camera": {
+        "name": "Lokale Kamera"
+      },
+      "recording": {
+        "name": "Aufzeichnung"
+      }
+    },
+    "light": {
+      "night_light": {
+        "name": "Nachtlicht"
+      }
+    },
+    "media_player": {
+      "lullaby": {
+        "name": "Schlaflied"
+      },
+      "speaker": {
+        "name": "Lautsprecher"
+      }
+    },
+    "number": {
+      "lullaby_timer": {
+        "name": "Schlaflied-Timer"
+      },
+      "night_light_brightness": {
+        "name": "Nachtlicht-Helligkeit"
+      },
+      "speaker_play_time": {
+        "name": "Lautsprecher-Spielzeit"
+      }
+    },
+    "select": {
+      "night_vision": {
+        "name": "Nachtsicht",
+        "state": {
+          "auto": "Automatisch",
+          "on": "An",
+          "off": "Aus"
+        }
+      }
+    },
+    "sensor": {
+      "baby_info": {
+        "name": "Baby-Info"
+      },
+      "baby_present": {
+        "name": "Baby-Anwesenheit",
+        "state": {
+          "0": "Nicht erkannt",
+          "in_crib": "Im Bett",
+          "not_in_crib": "Nicht im Bett"
+        }
+      },
+      "camera_state": {
+        "name": "Kamerastatus",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unknown": "Unbekannt"
+        }
+      },
+      "connected_users": {
+        "name": "Verbundene Benutzer"
+      },
+      "connection_mode": {
+        "name": "Verbindungsart",
+        "state": {
+          "lan": "LAN",
+          "relay": "Relay"
+        }
+      },
+      "cough_detection_status": {
+        "name": "Hustenerkennung",
+        "state": {
+          "on": "An",
+          "off": "Aus"
+        }
+      },
+      "cry_detection_status": {
+        "name": "Weinerkennung",
+        "state": {
+          "on": "An",
+          "off": "Aus"
+        }
+      },
+      "cry_sensitivity": {
+        "name": "Empfindlichkeit Weinerkennung",
+        "state": {
+          "high": "Hoch",
+          "medium": "Mittel",
+          "low": "Niedrig"
+        }
+      },
+      "fever_alert_high": {
+        "name": "Fieberalarm Obergrenze"
+      },
+      "fever_alert_low": {
+        "name": "Fieberalarm Untergrenze"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit"
+      },
+      "humidity_alert_high": {
+        "name": "Luftfeuchtigkeitsalarm Obergrenze"
+      },
+      "humidity_alert_low": {
+        "name": "Luftfeuchtigkeitsalarm Untergrenze"
+      },
+      "ip_address": {
+        "name": "IP-Adresse"
+      },
+      "last_alert": {
+        "name": "Letzter Alarm"
+      },
+      "last_update": {
+        "name": "Letzte Aktualisierung"
+      },
+      "mac_address": {
+        "name": "MAC-Adresse"
+      },
+      "mat_battery": {
+        "name": "Matten-Batterie"
+      },
+      "mat_bpm": {
+        "name": "Atemfrequenz (Matte)"
+      },
+      "mat_state": {
+        "name": "Mattenstatus",
+        "state": {
+          "none": "Nicht verbunden",
+          "looking": "Sucht",
+          "ready": "Bereit"
+        }
+      },
+      "media_library": {
+        "state": {
+          "active": "Aktiv"
+        }
+      },
+      "motion": {
+        "name": "Bewegung",
+        "state": {
+          "still": "Ruhig",
+          "moving": "In Bewegung",
+          "strong": "Starke Bewegung"
+        }
+      },
+      "noise": {
+        "name": "Geräuschpegel"
+      },
+      "privacy": {
+        "name": "Privatsphäre-Modus",
+        "state": {
+          "recording": "Nimmt auf",
+          "sleep_privacy": "Ruhe-/Privatsphäre-Modus"
+        }
+      },
+      "session_history": {
+        "name": "Alarmverlauf"
+      },
+      "sleep_safety_status": {
+        "name": "Schlafsicherheit",
+        "state": {
+          "on": "An",
+          "off": "Aus"
+        }
+      },
+      "stand_type": {
+        "name": "Ständertyp"
+      },
+      "subscription": {
+        "name": "CuboAI-Abonnement",
+        "state": {
+          "active": "Aktiv",
+          "inactive": "Inaktiv",
+          "no_subscription": "Kein Abonnement"
+        }
+      },
+      "temp_alert_high": {
+        "name": "Temperaturalarm Obergrenze"
+      },
+      "temp_alert_low": {
+        "name": "Temperaturalarm Untergrenze"
+      },
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "thermometer_battery": {
+        "name": "Thermometer-Batterie"
+      },
+      "thermometer_temperature": {
+        "name": "Thermometer-Temperatur"
+      },
+      "webrtc_stream": {
+        "name": "WebRTC-Stream"
+      },
+      "wellbeing": {
+        "name": "Aktivität der Bezugsperson",
+        "state": {
+          "out_of_crib": "Nicht im Bett (Bezugsperson?)",
+          "flagged_active": "Als aktiv markiert",
+          "not_flagged": "Nicht markiert"
+        }
+      },
+      "wifi_channel": {
+        "name": "WLAN-Kanal"
+      },
+      "wifi_noise": {
+        "name": "WLAN-Rauschen"
+      },
+      "wifi_quality": {
+        "name": "WLAN-Qualität"
+      },
+      "wifi_rssi": {
+        "name": "WLAN-Signalstärke (RSSI)"
+      },
+      "wifi_ssid": {
+        "name": "WLAN-Name (SSID)"
+      }
+    },
+    "switch": {
+      "baby_presence": {
+        "name": "Anwesenheitserkennung"
+      },
+      "flip_screen": {
+        "name": "Bild drehen"
+      },
+      "sleep_mode": {
+        "name": "Ruhemodus"
+      },
+      "song_cache": {
+        "name": "YouTube-/Spotify-Lieder zwischenspeichern"
+      },
+      "status_led": {
+        "name": "Status-LED"
+      }
+    }
+  },
+  "services": {
+    "save_custom_songs": {
+      "name": "Eigene Lieder speichern",
+      "description": "Speichert die aktuellen eigenen Lieder in einer Datei."
+    },
+    "save_playlists": {
+      "name": "Playlists speichern",
+      "description": "Speichert die aktuellen Playlists in einer Datei."
+    },
+    "save_settings": {
+      "name": "Karteneinstellungen speichern",
+      "description": "Speichert die gemeinsamen Karteneinstellungen (Zufall/Wiederholung pro Kamera) in einer Datei."
+    },
+    "clear_youtube_cache": {
+      "name": "YouTube-Cache leeren",
+      "description": "Löscht alle lokal zwischengespeicherten YouTube-Audiodateien (www/cuboai_cache)."
+    },
+    "get_playlist": {
+      "name": "Lieder einer Playlist abrufen",
+      "description": "Listet die Lieder einer YouTube-Playlist, Spotify-Playlist oder eines Spotify-Albums auf (kein Konto nötig). Liefert Name, URL und Länge jedes Liedes.",
+      "fields": {
+        "url": {
+          "name": "Playlist-Link",
+          "description": "Ein YouTube-Playlist-Link (mit list=) oder ein Link zu einer Spotify-Playlist oder einem Spotify-Album."
+        }
+      }
+    },
+    "set_h264_transcode": {
+      "name": "H.264-Umwandlung einstellen",
+      "description": "Schaltet die H.264-Umwandlung für eine Kamera ein oder aus (nötig für HomeKit/HLS mit H.265-Kameras wie der Cubo 3). Lädt die Integration neu.",
+      "fields": {
+        "device_id": {
+          "name": "Geräte-ID",
+          "description": "Die device_id der Kamera (aus den Attributen der Kamera-Entität)."
+        },
+        "enabled": {
+          "name": "Aktiviert",
+          "description": "Ob diese Kamera nach H.264 umgewandelt werden soll."
+        }
+      }
+    },
+    "play_recording": {
+      "name": "Aufzeichnung abspielen",
+      "description": "Spielt Aufnahmen vom eingebauten Rekorder der Kamera auf ihrer Aufzeichnungs-Kamera-Entität ab. Kein Cloud-Abonnement nötig. Wie weit du zurückgehen kannst, hängt von der SD-Karte ab: meist etwa zwei Tage, mit eingeschalteter Anwesenheitserkennung 18-20 Stunden. Die Aufnahmen reichen bis etwa eine Minute vor dem Live-Bild.",
+      "fields": {
+        "device_id": {
+          "name": "Kamera",
+          "description": "Die Geräte-ID der Kamera."
+        },
+        "start_time": {
+          "name": "Beginnen bei",
+          "description": "Wie weit zurück die Wiedergabe beginnt – \"10m\", \"2h\", \"90s\" – oder ein festes Datum mit Uhrzeit."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie viele Sekunden abgespielt werden."
+        }
+      }
+    }
+  }
+}

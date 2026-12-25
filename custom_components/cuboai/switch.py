@@ -6,6 +6,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 from .utils import async_send_showing_at_once, retry_camera_command
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ def _set_sleep_mode(uid, account, password, camera_ip, on: bool):
         raise
 
 
-class CuboSleepModeSwitch(CoordinatorEntity, SwitchEntity):
+class CuboSleepModeSwitch(CuboTranslatedEntity, CoordinatorEntity, SwitchEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -72,7 +73,8 @@ class CuboSleepModeSwitch(CoordinatorEntity, SwitchEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Sleep Mode"
+        self._attr_translation_key = "sleep_mode"
+        self._object_id_name = f"{self._baby_name} Sleep Mode"
         self._attr_unique_id = f"cuboai_sleep_mode_{self._device_id}"
         self._attr_icon = "mdi:sleep"
         self._attr_entity_category = EntityCategory.CONFIG
@@ -132,7 +134,7 @@ def _apply_verified(entity, key, requested, actual, label):
                 "%s: the camera accepted turning %s %s but still reports %s. This firmware "
                 "acknowledges the command and does not apply it, so Home Assistant is showing "
                 "the camera's real state rather than the requested one.",
-                entity.entity_id or entity._attr_name,
+                entity.entity_id,
                 label,
                 "on" if requested else "off",
                 "on" if actual else "off",
@@ -170,7 +172,7 @@ def _set_status_led(uid, account, password, camera_ip, on: bool):
         raise
 
 
-class CuboYouTubeCacheSwitch(RestoreEntity, SwitchEntity):
+class CuboYouTubeCacheSwitch(CuboTranslatedEntity, RestoreEntity, SwitchEntity):
     """Switch to toggle local caching of YouTube and Spotify songs.
 
     Spotify links are resolved to a YouTube search and downloaded the same
@@ -178,8 +180,8 @@ class CuboYouTubeCacheSwitch(RestoreEntity, SwitchEntity):
     """
 
     def __init__(self):
-        self._attr_has_entity_name = True
-        self._attr_name = "Cache YouTube/Spotify Songs"
+        self._attr_translation_key = "song_cache"
+        self._object_id_name = "Cache YouTube/Spotify Songs"
         self._attr_unique_id = "cuboai_youtube_cache"
         self._attr_icon = "mdi:youtube"
         self._attr_entity_category = EntityCategory.CONFIG
@@ -220,7 +222,7 @@ class CuboYouTubeCacheSwitch(RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class CuboStatusLEDSwitch(CoordinatorEntity, SwitchEntity):
+class CuboStatusLEDSwitch(CuboTranslatedEntity, CoordinatorEntity, SwitchEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -230,7 +232,8 @@ class CuboStatusLEDSwitch(CoordinatorEntity, SwitchEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Status LED"
+        self._attr_translation_key = "status_led"
+        self._object_id_name = f"{self._baby_name} Status LED"
         self._attr_unique_id = f"cuboai_status_led_{self._device_id}"
         self._attr_icon = "mdi:led-on"
         self._attr_entity_category = EntityCategory.CONFIG
@@ -307,7 +310,7 @@ def _set_flip_screen(uid, account, password, camera_ip, on: bool):
         raise
 
 
-class CuboFlipScreenSwitch(CoordinatorEntity, SwitchEntity):
+class CuboFlipScreenSwitch(CuboTranslatedEntity, CoordinatorEntity, SwitchEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -317,7 +320,8 @@ class CuboFlipScreenSwitch(CoordinatorEntity, SwitchEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Flip Screen"
+        self._attr_translation_key = "flip_screen"
+        self._object_id_name = f"{self._baby_name} Flip Screen"
         self._attr_unique_id = f"cuboai_flip_screen_{self._device_id}"
         self._attr_icon = "mdi:flip-vertical"
         self._attr_entity_category = EntityCategory.CONFIG
@@ -411,7 +415,7 @@ def _set_baby_presence(uid, account, password, camera_ip, on: bool):
         raise
 
 
-class CuboBabyPresenceSwitch(CoordinatorEntity, SwitchEntity):
+class CuboBabyPresenceSwitch(CuboTranslatedEntity, CoordinatorEntity, SwitchEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -421,7 +425,8 @@ class CuboBabyPresenceSwitch(CoordinatorEntity, SwitchEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Baby Presence"
+        self._attr_translation_key = "baby_presence"
+        self._object_id_name = f"{self._baby_name} Baby Presence"
         self._attr_unique_id = f"cuboai_baby_presence_{self._device_id}"
         self._attr_icon = "mdi:baby-face-outline"
         self._attr_entity_category = EntityCategory.CONFIG

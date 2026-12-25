@@ -139,7 +139,7 @@ views:
               - entity: sensor.cuboai_baby_cuboai_baby_present_baby
                 label: In crib
                 icon: mdi:sleep
-                match: in crib
+                match: in_crib
                 color: "#2a9d8f"
               # 0 as well as 2. What 0 means is not documented upstream --
               # only 1 and 2 are -- but it held steady through a day the house
@@ -150,13 +150,13 @@ views:
                 label: Not in crib
                 icon: mdi:baby-carriage
                 match:
-                  - not in crib
+                  - not_in_crib
                   - "0"
                 color: "#e9c46a"
               - entity: sensor.cuboai_baby_cuboai_motion_baby
                 label: Moving
                 icon: mdi:motion-sensor
-                match: ["moving", "strong (2)", "strong (3)"]
+                match: ["moving", "strong"]
                 color: "#f4a261"
               # 26, not 30: the measured range on this camera is 24-27, so a
               # threshold of 30 was a lane that could never light up.
@@ -172,7 +172,7 @@ views:
               # (the wellbeing bit churned its usual two values right through
               # it), settling the experiment the old comment here proposed. The
               # visit IS clearly visible as strong motion - so the Moving lane
-              # matches the strong states now and covers it.
+              # matches the strong state now and covers it.
               - entity: sensor.cuboai_camera_state_baby
                 label: Camera online
                 icon: mdi:cctv
@@ -261,7 +261,7 @@ views:
               - entity: sensor.cuboai_baby_cuboai_baby_present_baby
                 label: In crib
                 icon: mdi:sleep
-                match: in crib
+                match: in_crib
                 color: "#2a9d8f"
               # 0 as well as 2. What 0 means is not documented upstream --
               # only 1 and 2 are -- but it held steady through a day the house
@@ -272,13 +272,13 @@ views:
                 label: Not in crib
                 icon: mdi:baby-carriage
                 match:
-                  - not in crib
+                  - not_in_crib
                   - "0"
                 color: "#e9c46a"
               - entity: sensor.cuboai_baby_cuboai_motion_baby
                 label: Moving
                 icon: mdi:motion-sensor
-                match: ["moving", "strong (2)", "strong (3)"]
+                match: ["moving", "strong"]
                 color: "#f4a261"
               # 26, not 30: the measured range on this camera is 24-27, so a
               # threshold of 30 was a lane that could never light up.
@@ -294,7 +294,7 @@ views:
               # (the wellbeing bit churned its usual two values right through
               # it), settling the experiment the old comment here proposed. The
               # visit IS clearly visible as strong motion - so the Moving lane
-              # matches the strong states now and covers it.
+              # matches the strong state now and covers it.
               - entity: sensor.cuboai_camera_state_baby
                 label: Camera online
                 icon: mdi:cctv
@@ -364,19 +364,19 @@ views:
               - entity: sensor.cuboai_baby_cuboai_baby_present_baby
                 label: In crib
                 icon: mdi:sleep
-                match: in crib
+                match: in_crib
                 color: "#2a9d8f"
               - entity: sensor.cuboai_baby_cuboai_baby_present_baby
                 label: Not in crib
                 icon: mdi:baby-carriage
                 match:
-                  - not in crib
+                  - not_in_crib
                   - "0"
                 color: "#e9c46a"
               - entity: sensor.cuboai_baby_cuboai_motion_baby
                 label: Moving
                 icon: mdi:motion-sensor
-                match: ["moving", "strong (2)", "strong (3)"]
+                match: ["moving", "strong"]
                 color: "#f4a261"
               # 26, not 30: the measured range on this camera is 24-27, so a
               # threshold of 30 was a lane that could never light up.
@@ -390,7 +390,7 @@ views:
               # (the wellbeing bit churned its usual two values right through
               # it), settling the experiment the old comment here proposed. The
               # visit IS clearly visible as strong motion - so the Moving lane
-              # matches the strong states now and covers it.
+              # matches the strong state now and covers it.
               - entity: sensor.cuboai_camera_state_baby
                 label: Camera online
                 icon: mdi:cctv

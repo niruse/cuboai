@@ -2071,8 +2071,12 @@ class CuboAICameraCardEditor extends HTMLElement {
       if (entity_id.startsWith('media_player.') && entity_id.endsWith('_speaker')) {
         const state = this._hass.states[entity_id];
         if (state.attributes && state.attributes.device_id) {
-          const name = state.attributes.friendly_name || entity_id;
-          cameras.push({ entity_id, name: name.replace(' Speaker', ''), deviceId: state.attributes.device_id });
+          // The device's name: the entity's own ends in a translated "Speaker".
+          const entry = this._hass.entities && this._hass.entities[entity_id];
+          const device = entry && this._hass.devices && this._hass.devices[entry.device_id];
+          const name = (device && (device.name_by_user || device.name))
+            || (state.attributes.friendly_name || entity_id).replace(' Speaker', '');
+          cameras.push({ entity_id, name, deviceId: state.attributes.device_id });
         }
       }
     }
@@ -5870,6 +5874,36 @@ if (!window.customCards.some(c => c.type === 'cuboai-camera-card')) {
 // would silently 404 on every install that has not had it added.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// States used to be the English text a person reads ("in crib"); they are plain
+// keys now ("in_crib"), so that Home Assistant can translate them. A row written
+// for the old text still has to match, and so does what the recorder stored
+// before the update -- a night is drawn from both on the day of the switch.
+const CUBOAI_OLD_STATES = {
+  'in crib': 'in_crib',
+  'not in crib': 'not_in_crib',
+  'out of crib (caregiver?)': 'out_of_crib',
+  'flagged active': 'flagged_active',
+  'not flagged': 'not_flagged',
+  'sleep/privacy mode': 'sleep_privacy',
+  'No subscription': 'no_subscription',
+  'On': 'on', 'Off': 'off', 'Auto': 'auto',
+  'High': 'high', 'Medium': 'medium', 'Low': 'low',
+};
+
+function cuboaiStateKey(state) {
+  const s = String(state);
+  if (/^strong \(.+\)$/.test(s)) return 'strong';
+  return Object.prototype.hasOwnProperty.call(CUBOAI_OLD_STATES, s) ? CUBOAI_OLD_STATES[s] : s;
+}
+
+// Equal, or the old and the new form of one state. Two OLD forms are only ever
+// compared as they are: a row for "strong (3)" must not pick up "strong (2)".
+function cuboaiSameState(want, value) {
+  const w = String(want);
+  const v = String(value);
+  return w === v || cuboaiStateKey(w) === v || w === cuboaiStateKey(v);
+}
+
 class CuboAITimelineCard extends HTMLElement {
   setConfig(config) {
     if (!config || !Array.isArray(config.rows) || !config.rows.length) {
@@ -6037,7 +6071,7 @@ class CuboAITimelineCard extends HTMLElement {
       if (v === "unavailable" || v === "unknown") return false;
       if (row.above !== undefined) return Number(v) >= Number(row.above);
       const want = Array.isArray(row.match) ? row.match : [row.match];
-      return want.some((w) => String(w) === String(v));
+      return want.some((w) => cuboaiSameState(w, v));
     };
 
     let open = null;

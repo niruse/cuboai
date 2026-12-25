@@ -139,5 +139,313 @@
         }
       }
     }
+  },
+  "entity": {
+    "button": {
+      "clear_song_cache": {
+        "name": "Clear Song Cache"
+      }
+    },
+    "camera": {
+      "local_camera": {
+        "name": "Local Camera"
+      },
+      "recording": {
+        "name": "Recording"
+      }
+    },
+    "light": {
+      "night_light": {
+        "name": "Night Light"
+      }
+    },
+    "media_player": {
+      "lullaby": {
+        "name": "Lullaby"
+      },
+      "speaker": {
+        "name": "Speaker"
+      }
+    },
+    "number": {
+      "lullaby_timer": {
+        "name": "Lullaby Timer"
+      },
+      "night_light_brightness": {
+        "name": "Night Light Brightness"
+      },
+      "speaker_play_time": {
+        "name": "Speaker Play Time"
+      }
+    },
+    "select": {
+      "night_vision": {
+        "name": "Night Vision",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      }
+    },
+    "sensor": {
+      "baby_info": {
+        "name": "Baby Info"
+      },
+      "baby_present": {
+        "name": "Baby Present",
+        "state": {
+          "0": "Not detected",
+          "in_crib": "In crib",
+          "not_in_crib": "Not in crib"
+        }
+      },
+      "camera_state": {
+        "name": "Camera State",
+        "state": {
+          "online": "Online",
+          "offline": "Offline",
+          "unknown": "Unknown"
+        }
+      },
+      "connected_users": {
+        "name": "Connected Users"
+      },
+      "connection_mode": {
+        "name": "Connection Mode",
+        "state": {
+          "lan": "LAN",
+          "relay": "Relay"
+        }
+      },
+      "cough_detection_status": {
+        "name": "Cough Detection Status",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "cry_detection_status": {
+        "name": "Cry Detection Status",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "cry_sensitivity": {
+        "name": "Cry Sensitivity",
+        "state": {
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low"
+        }
+      },
+      "fever_alert_high": {
+        "name": "Fever Alert High"
+      },
+      "fever_alert_low": {
+        "name": "Fever Alert Low"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "humidity_alert_high": {
+        "name": "Humidity Alert High"
+      },
+      "humidity_alert_low": {
+        "name": "Humidity Alert Low"
+      },
+      "ip_address": {
+        "name": "IP Address"
+      },
+      "last_alert": {
+        "name": "Last Alert"
+      },
+      "last_update": {
+        "name": "Last Update"
+      },
+      "mac_address": {
+        "name": "MAC Address"
+      },
+      "mat_battery": {
+        "name": "Mat Battery"
+      },
+      "mat_bpm": {
+        "name": "Mat BPM"
+      },
+      "mat_state": {
+        "name": "Mat State",
+        "state": {
+          "none": "Not connected",
+          "looking": "Searching",
+          "ready": "Ready"
+        }
+      },
+      "media_library": {
+        "state": {
+          "active": "Active"
+        }
+      },
+      "motion": {
+        "name": "Motion",
+        "state": {
+          "still": "Still",
+          "moving": "Moving",
+          "strong": "Strong motion"
+        }
+      },
+      "noise": {
+        "name": "Noise Level"
+      },
+      "privacy": {
+        "name": "Privacy Mode",
+        "state": {
+          "recording": "Recording",
+          "sleep_privacy": "Sleep/privacy mode"
+        }
+      },
+      "session_history": {
+        "name": "Session History"
+      },
+      "sleep_safety_status": {
+        "name": "Sleep Safety Status",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "stand_type": {
+        "name": "Stand Type"
+      },
+      "subscription": {
+        "name": "CuboAI Subscription",
+        "state": {
+          "active": "Active",
+          "inactive": "Inactive",
+          "no_subscription": "No subscription"
+        }
+      },
+      "temp_alert_high": {
+        "name": "Temp Alert High"
+      },
+      "temp_alert_low": {
+        "name": "Temp Alert Low"
+      },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "thermometer_battery": {
+        "name": "Thermometer Battery"
+      },
+      "thermometer_temperature": {
+        "name": "Thermometer Temperature"
+      },
+      "webrtc_stream": {
+        "name": "WebRTC Stream"
+      },
+      "wellbeing": {
+        "name": "Caregiver Activity",
+        "state": {
+          "out_of_crib": "Out of crib (caregiver?)",
+          "flagged_active": "Flagged active",
+          "not_flagged": "Not flagged"
+        }
+      },
+      "wifi_channel": {
+        "name": "WiFi Channel"
+      },
+      "wifi_noise": {
+        "name": "WiFi Noise"
+      },
+      "wifi_quality": {
+        "name": "WiFi Quality"
+      },
+      "wifi_rssi": {
+        "name": "WiFi RSSI"
+      },
+      "wifi_ssid": {
+        "name": "WiFi SSID"
+      }
+    },
+    "switch": {
+      "baby_presence": {
+        "name": "Baby Presence"
+      },
+      "flip_screen": {
+        "name": "Flip Screen"
+      },
+      "sleep_mode": {
+        "name": "Sleep Mode"
+      },
+      "song_cache": {
+        "name": "Cache YouTube/Spotify Songs"
+      },
+      "status_led": {
+        "name": "Status LED"
+      }
+    }
+  },
+  "services": {
+    "save_custom_songs": {
+      "name": "Save custom songs",
+      "description": "Save current custom songs to file"
+    },
+    "save_playlists": {
+      "name": "Save playlists",
+      "description": "Save current playlists to file"
+    },
+    "save_settings": {
+      "name": "Save card settings",
+      "description": "Save shared card settings (shuffle/repeat per camera) to file"
+    },
+    "clear_youtube_cache": {
+      "name": "Clear YouTube cache",
+      "description": "Delete all locally cached YouTube audio files (www/cuboai_cache)"
+    },
+    "get_playlist": {
+      "name": "Get playlist songs",
+      "description": "List the songs of a YouTube playlist, Spotify playlist or Spotify album (no account needed). Returns name, url and length of each song.",
+      "fields": {
+        "url": {
+          "name": "Playlist link",
+          "description": "A YouTube playlist link (with list=) or a Spotify playlist/album link."
+        }
+      }
+    },
+    "set_h264_transcode": {
+      "name": "Set H.264 transcode",
+      "description": "Enable or disable H.264 transcoding for a camera (needed for HomeKit/HLS with H.265 cameras like Cubo 3). Reloads the integration.",
+      "fields": {
+        "device_id": {
+          "name": "Device ID",
+          "description": "The camera's device_id (from the camera entity attributes)."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether to transcode this camera to H.264."
+        }
+      }
+    },
+    "play_recording": {
+      "name": "Play a recording",
+      "description": "Play footage from the camera's own on-board DVR on its Recording camera entity. No cloud subscription needed. How far back depends on the SD card: typically about two days, or 18-20 hours with baby-presence detection on. Serves up to about a minute behind live.",
+      "fields": {
+        "device_id": {
+          "name": "Camera",
+          "description": "The camera's device id."
+        },
+        "start_time": {
+          "name": "Start from",
+          "description": "How far back to start — \"10m\", \"2h\", \"90s\" — or an absolute date and time."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds of footage to play."
+        }
+      }
+    }
   }
 }

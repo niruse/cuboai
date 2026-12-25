@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **German, and support for more languages.** Entity names, states, the setup and options forms and
+  the actions are translated. States follow the language of the user's profile, entity names the
+  language of the system. Entity ids do not change, on existing or on new installs. To add a
+  language, translate `translations/en.json`.
+
+### Changed
+- **BREAKING: some states are written differently, because Home Assistant can only translate plain
+  keys.** In English the text on screen stays nearly the same. **Automations, templates, scenes and
+  `history_stats` that compare one of these states must be changed, or they stop matching without an
+  error:**
+
+  | Entity | Old state | New state |
+  |---|---|---|
+  | Baby Present | `in crib`, `not in crib` | `in_crib`, `not_in_crib` |
+  | Motion | `strong (2)`, `strong (3)`, … | `strong` (the number is in `raw_value`) |
+  | Privacy Mode | `sleep/privacy mode` | `sleep_privacy` |
+  | Caregiver Activity | `out of crib (caregiver?)`, `flagged active`, `not flagged` | `out_of_crib`, `flagged_active`, `not_flagged` |
+  | Cry Detection Status, Cough Detection Status, Sleep Safety Status | `On`, `Off`, `Unknown` | `on`, `off`, `unknown` |
+  | Cry Sensitivity | `High`, `Medium`, `Low` | `high`, `medium`, `low` |
+  | Night Vision (also the option to select) | `Auto`, `On`, `Off` | `auto`, `on`, `off` |
+  | Subscription | `No subscription` | `no_subscription` |
+  | Firmware | `Unknown` | `unknown` |
+
+  Last Alert is unchanged. The timeline card accepts the old states too, in its configuration and in
+  recorded history. If you use `dashboards/packages/cuboai_sleep.yaml`, copy it again: it now counts
+  both forms, so the figures stay complete across the update.
+- Entity names no longer repeat the baby's name: "CuboAI Baby Present Emma" is now "Baby Present" on
+  the device "CuboAI Emma".
 ## [2.6.82]
 
 ### Fixed

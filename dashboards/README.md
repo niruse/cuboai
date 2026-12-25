@@ -89,18 +89,17 @@ landed.**
 - **In crib / Sleeps stay at 0 forever?** The presence readings only exist when
   the camera's **baby presence / sleep-safety detection is turned on** (in the
   CuboAI app, or via the integration's Baby Presence switch). With it off the
-  camera never reports "in crib", so the tiles and the sleep (zzz) lane
+  camera never reports `in_crib`, so the tiles and the sleep (zzz) lane
   legitimately read 0 — that is the camera's setting, not a dashboard fault.
 - **There is no `Caregiver?` lane anymore.** The wellbeing bit it watched was
   put to the test by a real, known 2 a.m. visit — and produced none of the
   states upstream guessed would mark one. A visit shows up as **strong
-  motion**, which the Moving lane now matches (`moving`, `strong (2)`,
-  `strong (3)`).
+  motion**, which the Moving lane now matches (`moving`, `strong`).
 - **Every window also reports how long the sensor said nothing.** If that figure
   is large, the figures beside it cover only part of the window — an offline
   camera and an empty room otherwise look identical.
 - **The `Camera online` lane** on the timeline exists for the same reason.
-- **`Not in crib` counts both "not in crib" and `0`.** What `0` means is not
+- **`Not in crib` counts both `not_in_crib` and `0`.** What `0` means is not
   documented by the camera; it is treated as "not in the crib" because it holds
   steady while a room is empty. See the comments at the top of
   `packages/cuboai_sleep.yaml`.

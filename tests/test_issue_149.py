@@ -258,17 +258,17 @@ def test_a_poll_that_landed_during_a_successful_command_does_not_bring_the_old_v
 
 def test_night_vision_shows_the_new_mode_before_the_camera_answers():
     ent, coord = _entity(select.CuboNightVisionSelect, {"night_vision": 0})
-    asyncio.run(ent.async_select_option("Off"))
+    asyncio.run(ent.async_select_option("off"))
     assert ent.seen_during_command["night_vision"] == 2
-    assert ent.current_option == "Off"
+    assert ent.current_option == "off"
     assert ent.sent[-1] == 2
 
 
 def test_a_failed_night_vision_change_goes_back():
     ent, coord = _entity(select.CuboNightVisionSelect, {"night_vision": 0}, fails=True)
     with pytest.raises(RuntimeError):
-        asyncio.run(ent.async_select_option("On"))
-    assert ent.current_option == "Auto"
+        asyncio.run(ent.async_select_option("on"))
+    assert ent.current_option == "auto"
 
 
 def test_an_unknown_night_vision_option_sends_nothing():
