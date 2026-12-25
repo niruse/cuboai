@@ -236,11 +236,14 @@ in the language set under *Settings → System → General*. A name you gave an 
 it is. Entity ids stay English in every language, because the card finds its entities by them.
 
 Automations, templates and `history_stats` compare the state itself (`in_crib`), never the text on
-screen. Last Alert keeps CuboAI's own codes (`CUBO_ALERT_…`), and the texts inside the camera and
-timeline cards are English for now.
+screen. Last Alert keeps CuboAI's own codes (`CUBO_ALERT_…`).
+
+The camera card and the timeline card follow your user profile too. Titles and row labels you wrote
+in the card's configuration stay as they are.
 
 To add a language, copy `custom_components/cuboai/translations/en.json` to `<language code>.json` and
-translate the values.
+translate the values. The cards' texts are in the `CUBOAI_TEXT` table in
+`custom_components/cuboai/www/cuboai-card.js`.
 
 ### Also
 

@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
   the actions are translated. States follow the language of the user's profile, entity names the
   language of the system. Entity ids do not change, on existing or on new installs. To add a
   language, translate `translations/en.json`.
+- **The camera card, its editor and the timeline card are in German too**, including the messages of
+  two-way audio and the alert types on the timeline. They follow the language of the user's profile.
+  English cards look as before. The cards' texts are in the `CUBOAI_TEXT` table in `cuboai-card.js`.
 
 ### Changed
 - **BREAKING: some states are written differently, because Home Assistant can only translate plain
