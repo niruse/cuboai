@@ -480,14 +480,32 @@ def _parse_frameinfo(fi: bytes) -> dict:
     }
 
 
+_AUDIO_FRAMEINFO_EPOCH_MIN = 1_500_000_000  # 2017-07-14 UTC (rules out live uptime-ms counters)
+_AUDIO_FRAMEINFO_EPOCH_MAX = 4_000_000_000  # 2096-10-02 UTC
+
+
 def _looks_like_audio_frameinfo(fi: bytes) -> bool:
     """Sanity-gate a candidate trailer as an AUDIO FRAMEINFO: audio codec_id + a plausible
     sample_rate ([8:10]) and channel count ([10:12]). Mirrors _looks_like_frameinfo for video, so a
-    partial/garbage tail can't be mis-read as audio timing."""
+    partial/garbage tail can't be mis-read as audio timing.
+
+    Legacy firmware (e.g. CuboAi 1.0.1761) leaves sample_rate and channels at [8:12] zeroed on
+    recorded DVR audio while populating codec_id=0x0088 (AAC), fi[3]==0, and a Unix epoch
+    timestamp at [12:16]. Bounding ts_sec to a realistic Unix epoch window prevents matching live
+    uptime-ms counters or arbitrary zero-padded binary tails.
+    """
     if len(fi) < _FRAMEINFO_LEN or struct.unpack_from('<H', fi, 0)[0] not in _FRAMEINFO_AUDIO_CODECS:
         return False
     sr = struct.unpack_from('<H', fi, 8)[0]; ch = struct.unpack_from('<H', fi, 10)[0]
-    return sr in _FRAMEINFO_AUDIO_RATES and 1 <= ch <= 2
+    if sr in _FRAMEINFO_AUDIO_RATES and 1 <= ch <= 2:
+        return True
+    ts_sec = struct.unpack_from('<I', fi, 12)[0]
+    return (
+        sr == 0
+        and ch == 0
+        and fi[3] == 0
+        and _AUDIO_FRAMEINFO_EPOCH_MIN <= ts_sec <= _AUDIO_FRAMEINFO_EPOCH_MAX
+    )
 
 
 def _parse_audio_frameinfo(fi: bytes) -> dict:
