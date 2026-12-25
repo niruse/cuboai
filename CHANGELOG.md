@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.82]
+
+### Fixed
+- **Recorded video (DVR playback) works on cameras with old firmware (for example 1.0.1761).**
+  These cameras send recorded video and sound in a shorter packet layout than newer firmware and
+  leave the sound's rate and channel fields empty, so playback opened but showed nothing. Both
+  are now read, in the main and in the playback engine. Cameras on 3.x firmware are read exactly
+  as before. Thanks to @george7551858 (#182).
+
 ## [2.6.81]
 
 ### Fixed
