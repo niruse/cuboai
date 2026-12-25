@@ -72,9 +72,8 @@ function defineCuboaiElement(name, elementClass) {
 // The previous filter required the entity id to both start with
 // `camera.cuboai_` and end with `_local_camera`, and then to contain a
 // "babyName" token derived by string-slicing the speaker's entity id. None of
-// that is guaranteed. camera.py sets only _attr_name ("<baby> Local Camera")
-// and never _attr_has_entity_name, so the object id is whatever Home Assistant
-// composes from the device and entity names — `camera.cuboai_baby_baby_local_camera`
+// that is guaranteed. The object id is whatever Home Assistant composes from
+// the device name and our fixed English one — `camera.cuboai_baby_baby_local_camera`
 // on one install, `camera.baby_local_camera` on another, depending on HA version,
 // device naming and any rename the user has made. HA's "_2" duplicate suffix
 // breaks the endsWith test outright, and the babyName token (the last
@@ -491,8 +490,8 @@ function cuboaiCameraDeviceId(found) {
 // Matched on attributes, never on the entity id: `dvr` marks it and
 // `device_id` pairs it. Issue #89 was this exact mistake made the other way
 // round -- a card that tested `entityId.startsWith('camera.cuboai_')` matched
-// nothing on any install, because the backend never sets
-// `_attr_has_entity_name`, so the id is `camera.<baby>_recording`.
+// nothing on installs where the id is `camera.<baby>_recording`, without the
+// device's name in front.
 function cuboaiFindRecordingState(hass, deviceId) {
   if (!hass || !hass.states) return null;
   const shaped = [];

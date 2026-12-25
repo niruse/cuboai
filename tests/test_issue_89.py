@@ -2,7 +2,7 @@
 
 Root cause: the card located its camera by pattern-matching the entity id
 (``camera.cuboai_*_local_camera`` plus a "baby name" token sliced out of the
-speaker's entity id). At the time camera.py set only ``_attr_name`` and never
+speaker's entity id). camera.py sets only ``_attr_name`` and never
 ``_attr_has_entity_name``, so the id is whatever HA composes from the device and
 entity names — which varies by install, HA version and user renames, and which
 HA's ``_2`` duplicate suffix breaks outright. When the match failed the card fell
