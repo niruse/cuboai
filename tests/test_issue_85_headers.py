@@ -24,7 +24,7 @@ def test_the_software_transcode_repeats_sps_pps_on_every_keyframe():
     after go2rtc's template. Kill: repeat-headers dropped or moved out."""
     args = g2.h264_transcode_args({})
     params = args.split("-x264-params ", 1)[1].split()[0]
-    assert params.split(":") == ["level=4.0", "keyint=15", "repeat-headers=1"]
+    assert params.split(":") == ["level=4.0", "keyint=15", "repeat-headers=1", "sliced-threads=0", "threads=1"]
     assert g2.h264_transcode_args({"h264_resolution": "720p"}).count("repeat-headers=1") == 1
 
 

@@ -150,6 +150,14 @@ def test_a_keyframe_every_15_frames_and_level_4_0():
     assert "-profile:v high -x264-params level=4.0:keyint=15" in _h264_source()
 
 
+def test_one_slice_per_frame():
+    """`-tune zerolatency` cuts every frame into one slice per thread, which
+    UniFi Protect on iPhone showed as a black picture. Kill: sliced threads
+    left on, or moved out of x264-params (the tune would win)."""
+    params = _h264_source().split("-x264-params ", 1)[1].split()[0].split(":")
+    assert "sliced-threads=0" in params and "threads=1" in params
+
+
 # =============================================================================
 # The size option
 # =============================================================================

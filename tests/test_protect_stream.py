@@ -94,7 +94,9 @@ def _expected_aac_source(stream, gain_filters=""):
     )
 
 
-def test_only_selected_camera_gets_aac_with_video_passthrough():
+def test_only_selected_camera_gets_audio_and_the_transcode_is_relayed():
+    """The H.264 transcode already has AAC in step with its video, so Protect gets
+    it as it is. Kill: audio sent for every camera, or a second ffmpeg leg."""
     streams = _plan(
         {
             OPT_PROTECT_ENABLED: True,
@@ -109,7 +111,14 @@ def test_only_selected_camera_gets_aac_with_video_passthrough():
     assert streams[f"cuboai_protect_{A}"] == [f"{local}cuboai_combined_{A}?video#timeout=20"]
     selected_stream = f"cuboai_h264_{B}"
     assert selected_stream in streams
-    assert streams[f"cuboai_protect_{B}"] == [_expected_aac_source(selected_stream)]
+    assert streams[f"cuboai_protect_{B}"] == [f"{local}{selected_stream}?video&audio#timeout=20"]
+
+
+def test_gain_on_a_transcoded_camera_still_uses_the_audio_leg():
+    """Gain needs a filter, so the relay cannot be used. Kill: gain ignored."""
+    options = {OPT_PROTECT_ENABLED: True, OPT_PROTECT_AUDIO_CAMERAS: [A], "h264_cameras": [A]}
+    streams = _plan({**options, OPT_PROTECT_AUDIO_GAIN: -12})
+    assert streams[f"cuboai_protect_{A}"] == [_expected_aac_source(f"cuboai_h264_{A}", "volume=-12dB,")]
 
 
 def test_gain_only_changes_the_protect_audio_stream_and_limits_boosted_peaks():
