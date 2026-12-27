@@ -478,7 +478,7 @@ rows:
 | `hours` | The last N hours (default 14) |
 | `days` | The last N days |
 | `rows[].entity`, `label`, `icon`, `color` | One lane |
-| `rows[].match` | State (or list of states) that fills the lane, e.g. `in_crib`. States as written up to 2.6.82 (`in crib`) still work |
+| `rows[].match` | State (or list of states) that fills the lane, e.g. `in_crib`. States as written up to 2.6.83 (`in crib`) still work |
 | `rows[].above` | For numeric sensors: fill where the value is at or above this |
 | `rows[].events` | Attribute holding a list of alerts, drawn as markers |
 | `rows[].match_type` | On an events row: only this alert type (or list), e.g. `CUBO_ALERT_CRY` |

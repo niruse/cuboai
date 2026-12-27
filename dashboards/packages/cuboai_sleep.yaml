@@ -20,7 +20,7 @@
 # The states matched are the sensor's STATE STRINGS, not the raw numbers and not
 # the (translated) text on screen: 1 surfaces as "in_crib" and 2 as
 # "not_in_crib"; an unmapped value stays a bare number. Matching on "1" here
-# would silently measure nothing. Up to version 2.6.82 the states were "in crib"
+# would silently measure nothing. Up to version 2.6.83 the states were "in crib"
 # and "not in crib". Both forms are listed, so that a window reaching back to
 # before the update is still counted in full.
 #
