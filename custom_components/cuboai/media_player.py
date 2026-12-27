@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 from .playback import playtime_expired as _playtime_expired
 from .playback import should_loop_playback as _should_loop_playback
 from .playlists import is_playlist_link as _is_playlist_link
@@ -239,7 +240,7 @@ def _volume_to_gain(volume) -> float:
     return round(v * v, 4)
 
 
-class CuboAIMediaPlayer(RestoreEntity, MediaPlayerEntity):
+class CuboAIMediaPlayer(CuboTranslatedEntity, RestoreEntity, MediaPlayerEntity):
     """Media Player entity to send audio to the CuboAI camera."""
 
     def __init__(self, manager, cam, options):
@@ -248,7 +249,8 @@ class CuboAIMediaPlayer(RestoreEntity, MediaPlayerEntity):
         self._options = options
         self._device_id = cam.get("device_id", "")
         baby_name = cam.get("baby_name", "Camera")
-        self._attr_name = f"{baby_name} Speaker"
+        self._attr_translation_key = "speaker"
+        self._object_id_name = f"{baby_name} Speaker"
         self._attr_unique_id = f"cuboai_speaker_{self._device_id}"
         self._attr_supported_features = (
             MediaPlayerEntityFeature.PLAY_MEDIA
@@ -978,7 +980,7 @@ class CuboAIMediaPlayer(RestoreEntity, MediaPlayerEntity):
         self.async_write_ha_state()
 
 
-class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
+class CuboLullabyPlayer(CuboTranslatedEntity, CoordinatorEntity, MediaPlayerEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -988,7 +990,8 @@ class CuboLullabyPlayer(CoordinatorEntity, MediaPlayerEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Lullaby"
+        self._attr_translation_key = "lullaby"
+        self._object_id_name = f"{self._baby_name} Lullaby"
         self._attr_unique_id = f"cuboai_lullaby_{self._device_id}"
         self._attr_supported_features = (
             MediaPlayerEntityFeature.PLAY

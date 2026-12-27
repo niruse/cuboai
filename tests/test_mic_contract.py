@@ -36,6 +36,7 @@ import voluptuous as vol
 
 from custom_components.cuboai import talk
 from custom_components.cuboai.const import DOMAIN
+from tests.card_texts import card_texts
 from tests.test_talk_ws import FakeConnection, FakeHass
 
 ROOT = Path(__file__).resolve().parent.parent / "custom_components" / "cuboai"
@@ -56,7 +57,7 @@ def _node(body: str, tmp_path) -> dict:
     src = _card_src()
     helpers = src[src.index("// ── cuboai mic helpers ──") : src.index("// ── end mic helpers ──")]
     path = tmp_path / "contract.js"
-    path.write_text(helpers + "\n" + body, encoding="utf-8")
+    path.write_text(card_texts() + helpers + "\n" + body, encoding="utf-8")
     proc = subprocess.run(["node", str(path)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)

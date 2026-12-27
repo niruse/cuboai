@@ -4,6 +4,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -17,12 +18,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities([CuboClearCacheButton()])
 
 
-class CuboClearCacheButton(ButtonEntity):
+class CuboClearCacheButton(CuboTranslatedEntity, ButtonEntity):
     """Button that deletes all locally cached YouTube/Spotify songs."""
 
     def __init__(self):
-        self._attr_has_entity_name = True
-        self._attr_name = "Clear Song Cache"
+        self._attr_translation_key = "clear_song_cache"
+        self._object_id_name = "Clear Song Cache"
         self._attr_unique_id = "cuboai_clear_youtube_cache"
         self._attr_icon = "mdi:delete-sweep"
         self._attr_entity_category = EntityCategory.CONFIG

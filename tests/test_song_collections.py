@@ -128,7 +128,8 @@ console.log(JSON.stringify({
   ruMorning: names(cuboaiCollectionSongs(L, 'morning', 'ru', '')),
   uiHe: cuboaiUiLang({locale: {language: 'he'}}),
   uiRu: cuboaiUiLang({language: 'ru-RU'}),
-  uiEn: cuboaiUiLang({locale: {language: 'de'}}),
+  uiDe: cuboaiUiLang({locale: {language: 'de'}}),
+  uiEn: cuboaiUiLang({locale: {language: 'fr'}}),
   url: cuboaiYoutubeUrl('aaaaaaaaaaa'),
   styles: CUBOAI_SONG_STYLES.length,
 }));
@@ -174,7 +175,7 @@ console.log(JSON.stringify({
     assert r["ruSleep"] == "Music box"
     assert r["search"] == "Twinkle"
     assert r["ruMorning"] == "Зарядка"
-    assert (r["uiHe"], r["uiRu"], r["uiEn"]) == ("he", "ru", "en")
+    assert (r["uiHe"], r["uiRu"], r["uiDe"], r["uiEn"]) == ("he", "ru", "de", "en")
     assert r["url"] == "https://www.youtube.com/watch?v=aaaaaaaaaaa"
     assert r["styles"] == 5
 

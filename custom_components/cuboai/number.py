@@ -4,6 +4,7 @@ from homeassistant.components.number import NumberEntity, RestoreNumber
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 from .utils import retry_camera_command
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities(numbers)
 
 
-class CuboLullabyTimerNumber(CoordinatorEntity, RestoreNumber):
+class CuboLullabyTimerNumber(CuboTranslatedEntity, CoordinatorEntity, RestoreNumber):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -37,7 +38,8 @@ class CuboLullabyTimerNumber(CoordinatorEntity, RestoreNumber):
         self._password = camera.get("password")
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Lullaby Timer"
+        self._attr_translation_key = "lullaby_timer"
+        self._object_id_name = f"{self._baby_name} Lullaby Timer"
         self._attr_unique_id = f"cuboai_lullaby_timer_{self._device_id}"
         self._attr_icon = "mdi:timer-music"
 
@@ -138,13 +140,14 @@ class CuboLullabyTimerNumber(CoordinatorEntity, RestoreNumber):
         async_dispatcher_send(self.hass, f"cuboai_lullaby_timer_changed_{self._device_id}", self._timer_value)
 
 
-class CuboSpeakerTimerNumber(CoordinatorEntity, RestoreNumber):
+class CuboSpeakerTimerNumber(CuboTranslatedEntity, CoordinatorEntity, RestoreNumber):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
         self._baby_name = camera["baby_name"]
 
-        self._attr_name = f"{self._baby_name} Speaker Play Time"
+        self._attr_translation_key = "speaker_play_time"
+        self._object_id_name = f"{self._baby_name} Speaker Play Time"
         self._attr_unique_id = f"cuboai_speaker_timer_{self._device_id}"
         self._attr_icon = "mdi:timer-sand"
 
@@ -188,7 +191,7 @@ class CuboSpeakerTimerNumber(CoordinatorEntity, RestoreNumber):
         self.async_write_ha_state()
 
 
-class CuboNightLightBrightnessNumber(CoordinatorEntity, NumberEntity):
+class CuboNightLightBrightnessNumber(CuboTranslatedEntity, CoordinatorEntity, NumberEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -198,7 +201,8 @@ class CuboNightLightBrightnessNumber(CoordinatorEntity, NumberEntity):
         self._password = camera.get("password")
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"CuboAI {self._baby_name} Night Light Brightness"
+        self._attr_translation_key = "night_light_brightness"
+        self._object_id_name = "Night Light Brightness"
         self._attr_unique_id = f"cuboai_night_light_brightness_{self._device_id}"
         self._attr_icon = "mdi:brightness-6"
 
