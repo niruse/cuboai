@@ -6,6 +6,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, effective_ports, live_stream_name
+from .entity import CuboTranslatedEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class _ColdProducer(Exception):
     """No producer is running yet, so a still must not start one."""
 
 
-class CuboLocalCamera(CoordinatorEntity, Camera):
+class CuboLocalCamera(CuboTranslatedEntity, CoordinatorEntity, Camera):
     # How long the warm-and-hold consumer keeps the producer chain alive after
     # the most recent stream request. Long enough to cover HomeKit's retry tap
     # and HA's stream-worker reconnects; short enough that an abandoned view
@@ -61,7 +62,8 @@ class CuboLocalCamera(CoordinatorEntity, Camera):
         self._device_id = camera["device_id"]
         self._baby_name = camera["baby_name"]
 
-        self._attr_name = f"{self._baby_name} Local Camera"
+        self._attr_translation_key = "local_camera"
+        self._object_id_name = f"{self._baby_name} Local Camera"
         self._attr_unique_id = f"cuboai_local_camera_{self._device_id}"
         self._attr_is_streaming = True
         self._warm_hold_task = None
@@ -567,7 +569,7 @@ class CuboLocalCameraWebRTC(CuboLocalCamera):
         """Nothing to clean up: the exchange is stateless on our side."""
 
 
-class CuboRecordingCamera(CoordinatorEntity, Camera):
+class CuboRecordingCamera(CuboTranslatedEntity, CoordinatorEntity, Camera):
     """Recorded footage from the camera's own on-board DVR.
 
     Distinct from the live camera in one important way: there is nothing to
@@ -586,7 +588,8 @@ class CuboRecordingCamera(CoordinatorEntity, Camera):
         Camera.__init__(self)
         self._device_id = camera["device_id"]
         self._baby_name = camera["baby_name"]
-        self._attr_name = f"{self._baby_name} Recording"
+        self._attr_translation_key = "recording"
+        self._object_id_name = f"{self._baby_name} Recording"
         self._attr_unique_id = f"cuboai_recording_camera_{self._device_id}"
         #: Set by the play_recording service; None means nothing requested yet.
         self._source: str | None = None
@@ -648,11 +651,10 @@ class CuboRecordingCamera(CoordinatorEntity, Camera):
 
         The card has to pair this entity with the live one it is already
         showing, and issue #89 was precisely what happens when a card matches a
-        camera by guessing at its entity id: `_attr_has_entity_name` is not set
-        here either, so this entity is `camera.<baby>_recording` with no
-        `cuboai_` in it, and any prefix test would match nothing on every
-        install. `dvr` marks it as the playback entity so the pairing survives
-        a rename.
+        camera by guessing at its entity id: on many installs this entity is
+        `camera.<baby>_recording` with no `cuboai_` in it, and any prefix test
+        would match nothing there. `dvr` marks it as the playback entity so the
+        pairing survives a rename.
         """
         attrs = {
             "device_id": self._device_id,

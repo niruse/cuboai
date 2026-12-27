@@ -47,6 +47,7 @@ If you found this project helpful, you can [buy me a coffee](https://coff.ee/nir
   [RTSP](#rtsp--recording-to-an-nvr)
 - **UniFi Protect** — show one or more cameras in a UniFi console. [UniFi Protect](#unifi-protect)
 - **HomeKit** — an H.264 transcode for H.265 cameras (Cubo 3).
+- **English and German** — entity names, states, setup and options. [Languages](#languages)
 - **Several cameras and accounts**, with AWS Cognito login and two-factor authentication.
 
 ---
@@ -184,7 +185,7 @@ camera directly (most of them) exist once the camera's local connection details 
 |---|---|---|
 | Night Light | light | On/off with brightness |
 | Night Light Brightness | number | 1–100 % |
-| Night Vision | select | Auto / On / Off |
+| Night Vision | select | Auto / On / Off (`auto` / `on` / `off` in automations) |
 | Lullaby | media player | The camera's 34 built-in lullabies, white noise and nature sounds |
 | Speaker | media player | Plays text-to-speech, media and YouTube/Spotify links on the camera's speaker; queued songs play back to back, with seek, position and length |
 | Lullaby Timer | number | 0 / 30 / 60 minutes (0 = repeat) |
@@ -220,6 +221,29 @@ With *Baby-present & DVR history sensors* on: **Baby Present**, **Caregiver Acti
 Level**, **Motion** and **Privacy Mode**, read from the camera's own recording log (about a minute
 behind). Each reading carries `age_seconds` and `stale`, and an entity turns unavailable rather than
 show an old reading as current.
+
+| Entity | State on screen | State in automations and templates |
+|---|---|---|
+| Baby Present | In crib / Not in crib / Not detected | `in_crib` / `not_in_crib` / `0` |
+| Motion | Still / Moving / Strong motion | `still` / `moving` / `strong` (how strong: `raw_value` attribute) |
+| Privacy Mode | Recording / Sleep/privacy mode | `recording` / `sleep_privacy` |
+| Caregiver Activity | Out of crib (caregiver?) / Flagged active / Not flagged | `out_of_crib` / `flagged_active` / `not_flagged` |
+
+### Languages
+
+English and German. Home Assistant shows states in the language of your user profile, and entity names
+in the language set under *Settings → System → General*. A name you gave an entity yourself stays as
+it is. Entity ids stay English in every language, because the card finds its entities by them.
+
+Automations, templates and `history_stats` compare the state itself (`in_crib`), never the text on
+screen. Last Alert keeps CuboAI's own codes (`CUBO_ALERT_…`).
+
+The camera card and the timeline card follow your user profile too. Titles and row labels you wrote
+in the card's configuration stay as they are.
+
+To add a language, copy `custom_components/cuboai/translations/en.json` to `<language code>.json` and
+translate the values. The cards' texts are in the `CUBOAI_TEXT` table in
+`custom_components/cuboai/www/cuboai-card.js`.
 
 ### Also
 
@@ -433,7 +457,7 @@ rows:
   - entity: sensor.cuboai_baby_cuboai_baby_present_baby
     label: In crib
     icon: mdi:sleep
-    match: in crib
+    match: in_crib
     color: "#2a9d8f"
   - entity: sensor.cuboai_baby_cuboai_noise_level_baby
     label: Noise over 26
@@ -454,7 +478,7 @@ rows:
 | `hours` | The last N hours (default 14) |
 | `days` | The last N days |
 | `rows[].entity`, `label`, `icon`, `color` | One lane |
-| `rows[].match` | State (or list of states) that fills the lane |
+| `rows[].match` | State (or list of states) that fills the lane, e.g. `in_crib`. States as written up to 2.6.82 (`in crib`) still work |
 | `rows[].above` | For numeric sensors: fill where the value is at or above this |
 | `rows[].events` | Attribute holding a list of alerts, drawn as markers |
 | `rows[].match_type` | On an events row: only this alert type (or list), e.g. `CUBO_ALERT_CRY` |

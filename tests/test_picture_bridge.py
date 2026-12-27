@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.card_texts import card_texts
+
 CARD = Path(__file__).resolve().parent.parent / "custom_components" / "cuboai" / "www" / "cuboai-card.js"
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -32,7 +34,8 @@ def _src() -> str:
 
 def _helper() -> str:
     src = _src()
-    return src[src.index("const CUBOAI_BRIDGE_MAX_MS") : src.index("// Single source of truth for the webrtc-camera")]
+    end = src.index("// Single source of truth for the webrtc-camera")
+    return card_texts() + src[src.index("const CUBOAI_BRIDGE_MAX_MS") : end]
 
 
 _PRELUDE = r"""

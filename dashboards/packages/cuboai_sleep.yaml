@@ -17,10 +17,12 @@
 #   sleeps       how many separate spells in the crib
 #   no reading   time the sensor was unavailable or unknown
 #
-# The states matched are the sensor's STATE STRINGS, not the raw numbers. The
-# sensor reports the library's phrase whenever it has one, so 1 surfaces as
-# "in crib" and 2 as "not in crib"; an unmapped value stays a bare number.
-# Matching on "1" here would silently measure nothing.
+# The states matched are the sensor's STATE STRINGS, not the raw numbers and not
+# the (translated) text on screen: 1 surfaces as "in_crib" and 2 as
+# "not_in_crib"; an unmapped value stays a bare number. Matching on "1" here
+# would silently measure nothing. Up to version 2.6.82 the states were "in crib"
+# and "not in crib". Both forms are listed, so that a window reaching back to
+# before the update is still counted in full.
 #
 # What 0 means is NOT documented upstream -- the library maps only 1 and 2. It
 # is treated as "not in the crib", on the evidence that the field sat at 0
@@ -44,7 +46,9 @@ sensor:
   - platform: history_stats
     name: Baby night in crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: time
     start: "{{ today_at('19:00') - timedelta(days=1) }}"
     end: "{{ today_at('07:00') }}"
@@ -53,6 +57,7 @@ sensor:
     name: Baby night out of crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
     state:
+      - "not_in_crib"
       - "not in crib"
       - "0"
     type: time
@@ -62,7 +67,9 @@ sensor:
   - platform: history_stats
     name: Baby night sleeps
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: count
     start: "{{ today_at('19:00') - timedelta(days=1) }}"
     end: "{{ today_at('07:00') }}"
@@ -81,7 +88,9 @@ sensor:
   - platform: history_stats
     name: Baby day in crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: time
     start: "{{ today_at('07:00') }}"
     end: "{{ today_at('19:00') }}"
@@ -90,6 +99,7 @@ sensor:
     name: Baby day out of crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
     state:
+      - "not_in_crib"
       - "not in crib"
       - "0"
     type: time
@@ -99,7 +109,9 @@ sensor:
   - platform: history_stats
     name: Baby day sleeps
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: count
     start: "{{ today_at('07:00') }}"
     end: "{{ today_at('19:00') }}"
@@ -118,7 +130,9 @@ sensor:
   - platform: history_stats
     name: Baby week in crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: time
     start: "{{ now() - timedelta(days=7) }}"
     end: "{{ now() }}"
@@ -127,6 +141,7 @@ sensor:
     name: Baby week out of crib
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
     state:
+      - "not_in_crib"
       - "not in crib"
       - "0"
     type: time
@@ -136,7 +151,9 @@ sensor:
   - platform: history_stats
     name: Baby week sleeps
     entity_id: sensor.cuboai_baby_cuboai_baby_present_baby
-    state: "in crib"
+    state:
+      - "in_crib"
+      - "in crib"
     type: count
     start: "{{ now() - timedelta(days=7) }}"
     end: "{{ now() }}"

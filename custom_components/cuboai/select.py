@@ -5,14 +5,15 @@ from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+from .entity import CuboTranslatedEntity
 from .utils import async_send_showing_at_once, retry_camera_command
 
 _LOGGER = logging.getLogger(__name__)
 
 OPTIONS_MAP = {
-    "Auto": 0,
-    "On": 1,
-    "Off": 2,
+    "auto": 0,
+    "on": 1,
+    "off": 2,
 }
 REVERSE_MAP = {v: k for k, v in OPTIONS_MAP.items()}
 
@@ -67,7 +68,7 @@ def _set_night_vision(uid, account, password, camera_ip, mode: int):
         raise
 
 
-class CuboNightVisionSelect(CoordinatorEntity, SelectEntity):
+class CuboNightVisionSelect(CuboTranslatedEntity, CoordinatorEntity, SelectEntity):
     def __init__(self, coordinator, camera, options):
         super().__init__(coordinator)
         self._device_id = camera["device_id"]
@@ -77,7 +78,8 @@ class CuboNightVisionSelect(CoordinatorEntity, SelectEntity):
         self._password = camera["password"]
         self._camera_ip = options.get(f"camera_ip_{self._device_id}", "") or camera.get("camera_ip")
 
-        self._attr_name = f"{self._baby_name} Night Vision"
+        self._attr_translation_key = "night_vision"
+        self._object_id_name = f"{self._baby_name} Night Vision"
         self._attr_unique_id = f"cuboai_night_vision_{self._device_id}"
         self._attr_icon = "mdi:theme-light-dark"
         self._attr_entity_category = EntityCategory.CONFIG
