@@ -10,6 +10,7 @@ import jwt
 import requests
 from pycognito.aws_srp import AWSSRP
 
+from custom_components.cuboai.api import asf
 from custom_components.cuboai.utils import log_to_file
 
 # Legacy hardcoded paths (for backwards compatibility - will be removed in future release)
@@ -153,7 +154,12 @@ def initiate_user_srp_auth(username, password, pool_id, client_id, client_secret
     aws = AWSSRP(username=username, password=password, pool_id=pool_id, client_id=client_id, client=client)
     auth_params = aws.get_auth_params()
     auth_params["SECRET_HASH"] = get_secret_hash(username, client_id, client_secret)
-    resp = client.initiate_auth(AuthFlow="USER_SRP_AUTH", AuthParameters=auth_params, ClientId=client_id)
+    resp = client.initiate_auth(
+        AuthFlow="USER_SRP_AUTH",
+        AuthParameters=auth_params,
+        ClientId=client_id,
+        **asf.user_context(username, pool_id, client_id),
+    )
     return resp, aws, client, auth_params
 
 
@@ -171,8 +177,16 @@ def respond_to_password_verifier(resp, aws, client, client_id, client_secret, us
         challenge_responses = aws.process_challenge(challenge_params)
     username = challenge_params["USER_ID_FOR_SRP"]
     challenge_responses["SECRET_HASH"] = get_secret_hash(username, client_id, client_secret)
+    # The device data again (issue #179): this is the request the sign-in service
+    # refuses "for security reasons" when it is missing.
+    pool_id = getattr(aws, "pool_id", None)
+    typed_name = auth_params.get("USERNAME") if isinstance(auth_params, dict) else None
+    asf.remember(username, typed_name or username, pool_id)
     result = client.respond_to_auth_challenge(
-        ClientId=client_id, ChallengeName="PASSWORD_VERIFIER", ChallengeResponses=challenge_responses
+        ClientId=client_id,
+        ChallengeName="PASSWORD_VERIFIER",
+        ChallengeResponses=challenge_responses,
+        **asf.user_context(username, pool_id, client_id, typed_name),
     )
     # Check if MFA is required
     if "ChallengeName" in result:
@@ -206,8 +220,13 @@ def respond_to_mfa_challenge(
     else:
         challenge_responses["SMS_MFA_CODE"] = mfa_code
 
+    typed_name, pool_id = asf.remembered(username) or (None, None)
     result = client.respond_to_auth_challenge(
-        ClientId=client_id, ChallengeName=challenge_name, Session=session, ChallengeResponses=challenge_responses
+        ClientId=client_id,
+        ChallengeName=challenge_name,
+        Session=session,
+        ChallengeResponses=challenge_responses,
+        **asf.user_context(username, pool_id, client_id, typed_name),
     )
     return result["AuthenticationResult"]
 
