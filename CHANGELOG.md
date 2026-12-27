@@ -2,7 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.6.84]
+
+**This release changes how some states are written. If you have automations, templates or
+`history_stats` that compare CuboAI states, read "Changed" below before you update.**
 
 ### Added
 - **German, and support for more languages.** Entity names, states, the setup and options forms and
@@ -12,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - **The camera card, its editor and the timeline card are in German too**, including the messages of
   two-way audio and the alert types on the timeline. They follow the language of the user's profile.
   English cards look as before. The cards' texts are in the `CUBOAI_TEXT` table in `cuboai-card.js`.
+  Thanks to @stieler-it for all of this (#185).
 
 ### Changed
 - **BREAKING: some states are written differently, because Home Assistant can only translate plain
