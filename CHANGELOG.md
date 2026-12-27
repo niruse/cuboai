@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.83]
+
+### Fixed
+- **The music library is no longer lost when a save is interrupted.** The library file (custom
+  songs, playlists and settings) was written in place, so a crash, a power loss or a
+  full disk during a save could leave it empty or cut off, and the next save then replaced it with
+  an empty library. A save now writes a new file first and swaps it in only when it is complete,
+  so the previous library stays if the save fails. A library file that cannot be read is kept as
+  `cuboai_media.json.corrupt` instead of being overwritten (#186).
+
 ## [2.6.82]
 
 ### Fixed
