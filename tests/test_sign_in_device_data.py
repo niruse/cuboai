@@ -126,3 +126,27 @@ def test_a_sign_in_without_a_pool_id_is_sent_as_before():
         {"ChallengeParameters": {"USER_ID_FOR_SRP": "u"}}, aws, client, CLIENT, "secret", "ua", {"USERNAME": "u"}
     )
     assert "UserContextData" not in client.respond_to_auth_challenge.call_args.kwargs
+
+
+def test_the_sign_in_service_sees_the_apps_library_not_boto3():
+    """The HTTP headers of the Cognito requests are the app library's."""
+    sent = {}
+
+    def capture(request, **_kwargs):
+        sent.update(request.headers)
+        raise RuntimeError("stop before the network")
+
+    client = api._cognito_client("us-east-1")
+    client.meta.events.register("before-send.cognito-idp.*", capture)
+    try:
+        client.initiate_auth(AuthFlow="USER_SRP_AUTH", AuthParameters={"USERNAME": "u"}, ClientId=CLIENT)
+    except Exception:  # noqa: BLE001
+        pass
+    agent = sent["User-Agent"]
+    agent = agent.decode() if isinstance(agent, bytes) else agent
+    assert agent.startswith("aws-sdk-kotlin/")
+    assert "lib/amplify-android#" in agent
+    assert "oto3" not in agent and "otocore" not in agent
+    extra = sent["x-amz-user-agent"]
+    extra = extra.decode() if isinstance(extra, bytes) else extra
+    assert extra.startswith("aws-sdk-kotlin/")

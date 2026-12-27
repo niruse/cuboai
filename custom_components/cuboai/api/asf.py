@@ -48,6 +48,27 @@ BUILD = {
 }
 SCREEN = {"ScreenHeightPixels": "2209", "ScreenWidthPixels": "1080"}
 
+# The HTTP headers of the app's AWS library (Amplify 2.33.0 on aws-sdk-kotlin
+# 1.5.15), for the same phone. The sign-in service also looks at who is asking.
+SDK_USER_AGENT = (
+    "aws-sdk-kotlin/1.5.15 ua/2.1 api/cognito-identity-provider#1.5.15 os/android#14 lang/kotlin#{kotlin}"
+    " md/javaVersion#0 md/jvmName#Dalvik md/jvmVersion#2.1.0 md/androidApiVersion#34 md/androidRelease#14"
+    " lib/amplify-android#2.33.0 md/locale#{locale}"
+)
+X_AMZ_USER_AGENT = (
+    "aws-sdk-kotlin/1.5.15 ua/2.1 api/cognito-identity-provider#1.5.15 os/android#14 lang/kotlin#{kotlin}"
+)
+KOTLIN = "2.0.20"
+
+
+def sdk_user_agent() -> str:
+    return SDK_USER_AGENT.format(kotlin=KOTLIN, locale=_locale["language"])
+
+
+def x_amz_user_agent() -> str:
+    return X_AMZ_USER_AGENT.format(kotlin=KOTLIN)
+
+
 _NAMESPACE = uuid.UUID("6f1d3c0a-7b52-4c0e-9a55-0d1c7e2a4b17")
 
 # Set from Home Assistant's own settings before a sign-in (set_locale).

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import time
 
@@ -12,6 +13,8 @@ from pycognito.aws_srp import AWSSRP
 
 from custom_components.cuboai.api import asf
 from custom_components.cuboai.utils import log_to_file
+
+_LOGGER = logging.getLogger(__name__)
 
 # Legacy hardcoded paths (for backwards compatibility - will be removed in future release)
 LEGACY_ACCESS_TOKEN_FILE = "/config/cuboai_access_token.json"
@@ -149,17 +152,34 @@ def get_secret_hash(username, client_id, client_secret):
     return base64.b64encode(dig).decode()
 
 
-def initiate_user_srp_auth(username, password, pool_id, client_id, client_secret, user_agent, region="us-east-1"):
+def _cognito_client(region):
+    """The sign-in service's client, with the HTTP headers the app's library sends
+    instead of boto3's own (issue #179)."""
     client = boto3.client("cognito-idp", region_name=region)
+    try:
+        client.meta.events.register("before-send.cognito-idp.*", _use_app_headers)
+    except Exception as err:  # noqa: BLE001 - never stop a sign-in over a header
+        _LOGGER.debug("Sign-in client without the app headers: %s", type(err).__name__)
+    return client
+
+
+def _use_app_headers(request, **_kwargs):
+    request.headers["User-Agent"] = asf.sdk_user_agent()
+    request.headers["x-amz-user-agent"] = asf.x_amz_user_agent()
+
+
+def _log_device_data(step, extra):
+    _LOGGER.debug("Sign-in %s: device data %s", step, "sent" if extra else "NOT sent")
+
+
+def initiate_user_srp_auth(username, password, pool_id, client_id, client_secret, user_agent, region="us-east-1"):
+    client = _cognito_client(region)
     aws = AWSSRP(username=username, password=password, pool_id=pool_id, client_id=client_id, client=client)
     auth_params = aws.get_auth_params()
     auth_params["SECRET_HASH"] = get_secret_hash(username, client_id, client_secret)
-    resp = client.initiate_auth(
-        AuthFlow="USER_SRP_AUTH",
-        AuthParameters=auth_params,
-        ClientId=client_id,
-        **asf.user_context(username, pool_id, client_id),
-    )
+    extra = asf.user_context(username, pool_id, client_id)
+    _log_device_data("start", extra)
+    resp = client.initiate_auth(AuthFlow="USER_SRP_AUTH", AuthParameters=auth_params, ClientId=client_id, **extra)
     return resp, aws, client, auth_params
 
 
@@ -182,11 +202,13 @@ def respond_to_password_verifier(resp, aws, client, client_id, client_secret, us
     pool_id = getattr(aws, "pool_id", None)
     typed_name = auth_params.get("USERNAME") if isinstance(auth_params, dict) else None
     asf.remember(username, typed_name or username, pool_id)
+    extra = asf.user_context(username, pool_id, client_id, typed_name)
+    _log_device_data("password", extra)
     result = client.respond_to_auth_challenge(
         ClientId=client_id,
         ChallengeName="PASSWORD_VERIFIER",
         ChallengeResponses=challenge_responses,
-        **asf.user_context(username, pool_id, client_id, typed_name),
+        **extra,
     )
     # Check if MFA is required
     if "ChallengeName" in result:
@@ -208,7 +230,7 @@ def respond_to_mfa_challenge(
     Returns AuthenticationResult tokens on success.
     """
     # Create client inside executor job to avoid blocking the event loop
-    client = boto3.client("cognito-idp", region_name=region)
+    client = _cognito_client(region)
 
     challenge_responses = {
         "USERNAME": username,
