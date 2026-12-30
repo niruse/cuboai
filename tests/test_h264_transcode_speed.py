@@ -155,7 +155,7 @@ def test_one_slice_per_frame():
     UniFi Protect on iPhone showed as a black picture. Kill: sliced threads
     left on, or moved out of x264-params (the tune would win)."""
     params = _h264_source().split("-x264-params ", 1)[1].split()[0].split(":")
-    assert "sliced-threads=0" in params and "threads=1" in params
+    assert "sliced-threads=0" in params and "threads=2" in params
 
 
 # =============================================================================

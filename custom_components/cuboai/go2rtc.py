@@ -200,14 +200,15 @@ def h264_transcode_args(options, fps_flag: str = FPS_MODE_PASSTHROUGH) -> str:
     * one slice per frame (sliced-threads=0). go2rtc's `-tune zerolatency`
       turns on sliced threads, which cut every frame into one slice per thread;
       UniFi Protect on iPhone showed those as a black picture with sound.
-      threads=1 because frame threads would each add a frame of delay.
+      threads=2 keeps the speed of sliced threads for one frame of delay; one
+      thread was a third slower, too slow for a Raspberry Pi.
     """
     width, height = H264_RESOLUTIONS[h264_resolution(options)]
     return (
         f"{fps_flag} "
         f"-vf scale='min({width},iw)':'min({height},ih)':force_original_aspect_ratio=decrease"
         f" -profile:v high -x264-params level=4.0:keyint={H264_KEYINT}:repeat-headers=1"
-        ":sliced-threads=0:threads=1"
+        ":sliced-threads=0:threads=2"
     )
 
 
