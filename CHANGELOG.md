@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.85]
+
+### Fixed
+- **UniFi Protect on iPhone: the picture is no longer black with the H.264 transcode.** The
+  transcode cut every frame into several slices, which the Protect app on iPhone showed as a black
+  picture with sound (live and recordings). It now sends one slice per frame, at the same speed and
+  with one frame more delay. This applies to everything that uses the software H.264 transcode,
+  HomeKit included.
+- **UniFi Protect on iPhone: live sound no longer stops after a moment.** With the H.264 transcode
+  on and the Protect audio gain at 0 dB, Protect now gets the transcode's own video and sound
+  directly, instead of through a second FFmpeg step that released the video in bursts. With a gain
+  set, or without the transcode, nothing changes.
+  Thanks to @fdegier for both (#190, #189).
+
 ## [2.6.84]
 
 **This release changes how some states are written. If you have automations, templates or
