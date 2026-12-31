@@ -196,13 +196,19 @@ def h264_transcode_args(options, fps_flag: str = FPS_MODE_PASSTHROUGH) -> str:
       could not decode: a full session and still "No Response" (#85, measured
       2026-10-22 on go2rtc 1.9.14 + ffmpeg 8.1.2: 0 of 7 keyframes carried
       SPS/PPS; with repeat-headers=1 every one did -- as the camera's own
-      H.264 does, which is why a Cubo 2 played and the transcode did not).
+      H.264 does, which is why a Cubo 2 played and the transcode did not);
+    * one slice per frame (sliced-threads=0). go2rtc's `-tune zerolatency`
+      turns on sliced threads, which cut every frame into one slice per thread;
+      UniFi Protect on iPhone showed those as a black picture with sound.
+      threads=2 keeps the speed of sliced threads for one frame of delay; one
+      thread was a third slower, too slow for a Raspberry Pi.
     """
     width, height = H264_RESOLUTIONS[h264_resolution(options)]
     return (
         f"{fps_flag} "
         f"-vf scale='min({width},iw)':'min({height},ih)':force_original_aspect_ratio=decrease"
         f" -profile:v high -x264-params level=4.0:keyint={H264_KEYINT}:repeat-headers=1"
+        ":sliced-threads=0:threads=2"
     )
 
 
@@ -589,7 +595,14 @@ class Go2RTCManager:
                 target = protect_stream_target(dev_id, self._options)
                 # Strip audio at the source for cameras without microphone sharing.
                 source = f"rtsp://{userinfo}127.0.0.1:{rtsp_port}/{target}?video"
-                if dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or []):
+                gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
+                share_audio = dev_id in (self._options.get(OPT_PROTECT_AUDIO_CAMERAS) or [])
+                if share_audio and not gain_db and target == f"cuboai_h264_{dev_id}":
+                    # The transcode already carries AAC in step with its video. A second
+                    # FFmpeg leg would only release the video in bursts, and live sound
+                    # in Protect on iPhone stopped after a moment.
+                    source += "&audio"
+                elif share_audio:
                     # Reuse the camera session without putting credentials in FFmpeg arguments.
                     # Zero mux delay prevents bursts of multiple AAC frames per packet.
                     # Late audio can leave up to 10 s of video queued by default.
@@ -598,7 +611,6 @@ class Go2RTCManager:
                         f"ffmpeg:{target}#video=copy#audio=aac#raw=-muxdelay 0 "
                         "-max_interleave_delta 200000 -ar 16000 -ac 1 -b:a 64k"
                     )
-                    gain_db = int(self._options.get(OPT_PROTECT_AUDIO_GAIN, PROTECT_AUDIO_GAIN_DEFAULT))
                     filters = [f"volume={gain_db}dB"] if gain_db else []
                     if gain_db > 0:
                         # Cap boosted peaks at -3 dBFS without automatic makeup gain.
