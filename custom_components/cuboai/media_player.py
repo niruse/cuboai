@@ -49,6 +49,23 @@ def _is_yt_content_error(message: str) -> bool:
 # Where cached songs are served from (www/cuboai_cache -> /local/cuboai_cache/).
 _CACHE_URL_PART = "/local/cuboai_cache/"
 
+# What yt-dlp leaves beside a download that did not finish: "<hash>.webm.part", "<hash>.webm.ytdl".
+_UNFINISHED_DOWNLOAD_SUFFIXES = (".part", ".ytdl", ".tmp")
+
+
+def _cached_song_name(cache_dir: str, cache_hash: str) -> str | None:
+    """File name of the finished download of `cache_hash` in the cache, or None.
+
+    A download cut by a restart or a network drop leaves only a ".part" file. It is not a song and
+    must not be served as one, so it is skipped and the song is downloaded again."""
+    import glob
+    import os
+
+    for path in sorted(glob.glob(os.path.join(cache_dir, f"{cache_hash}.*"))):
+        if not path.endswith(_UNFINISHED_DOWNLOAD_SUFFIXES):
+            return os.path.basename(path)
+    return None
+
 
 def _is_yt_forbidden(message: str) -> bool:
     """Whether yt-dlp failed because YouTube refused the download link (HTTP 403)."""
@@ -481,7 +498,6 @@ class CuboAIMediaPlayer(CuboTranslatedEntity, RestoreEntity, MediaPlayerEntity):
 
             def _extract_yt_url():
                 nonlocal media_id
-                import glob
                 import hashlib
                 import os
                 import time
@@ -495,10 +511,9 @@ class CuboAIMediaPlayer(CuboTranslatedEntity, RestoreEntity, MediaPlayerEntity):
                 cache_hash = hashlib.md5(media_id.encode()).hexdigest()
 
                 if is_caching_enabled:
-                    existing = glob.glob(os.path.join(cache_dir, f"{cache_hash}.*"))
-                    if existing:
-                        ext = existing[0].split(".")[-1]
-                        return f"{base_url}/local/cuboai_cache/{cache_hash}.{ext}"
+                    cached = _cached_song_name(cache_dir, cache_hash)
+                    if cached:
+                        return f"{base_url}{_CACHE_URL_PART}{cached}"
                     if not os.path.exists(cache_dir):
                         try:
                             os.makedirs(cache_dir, exist_ok=True)
@@ -565,10 +580,9 @@ class CuboAIMediaPlayer(CuboTranslatedEntity, RestoreEntity, MediaPlayerEntity):
                         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                             info = ydl.extract_info(media_id, download=is_caching_enabled)
                             if is_caching_enabled:
-                                existing = glob.glob(os.path.join(cache_dir, f"{cache_hash}.*"))
-                                if existing:
-                                    ext = existing[0].split(".")[-1]
-                                    return f"{base_url}/local/cuboai_cache/{cache_hash}.{ext}"
+                                cached = _cached_song_name(cache_dir, cache_hash)
+                                if cached:
+                                    return f"{base_url}{_CACHE_URL_PART}{cached}"
 
                             if "entries" in info and len(info["entries"]) > 0:
                                 info = info["entries"][0]
