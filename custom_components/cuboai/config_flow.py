@@ -275,6 +275,13 @@ class CuboAIConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 user_agent = generate_random_user_agent()
                 _LOGGER.debug(f"Generated random User-Agent: {user_agent}")
+                # The sign-in carries the device data the app sends (issue #179).
+                config = self.hass.config
+                api.asf.set_locale(
+                    getattr(config, "time_zone", None),
+                    getattr(config, "language", None),
+                    getattr(config, "country", None),
+                )
 
                 # Step 1: Initiate USER_SRP_AUTH
                 resp, aws, client, auth_params = await self.hass.async_add_executor_job(
